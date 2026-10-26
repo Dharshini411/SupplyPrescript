@@ -1,22 +1,43 @@
 import React, { useState } from 'react';
-import { Search, Filter, ArrowRight, ShieldAlert, Clock, ChevronRight, Zap } from 'lucide-react';
+import {
+  Search,
+  Filter,
+  ArrowRight,
+  ShieldAlert,
+  ShieldCheck,
+  Clock,
+  Zap,
+  X,
+  RotateCcw
+} from 'lucide-react';
 
 export default function ShipmentTable({ shipments, onSelectShipment, selectedShipmentId }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [riskFilter, setRiskFilter] = useState('ALL');
 
   const filtered = shipments.filter((item) => {
+    const term = searchTerm.toLowerCase().trim();
     const matchesSearch =
-      item.product.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.order_id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.supplier.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.destination.toLowerCase().includes(searchTerm.toLowerCase());
+      !term ||
+      (item.product && item.product.toLowerCase().includes(term)) ||
+      (item.order_id && item.order_id.toLowerCase().includes(term)) ||
+      (item.supplier && item.supplier.toLowerCase().includes(term)) ||
+      (item.destination && item.destination.toLowerCase().includes(term)) ||
+      (item.origin && item.origin.toLowerCase().includes(term)) ||
+      (item.shipping_mode && item.shipping_mode.toLowerCase().includes(term));
 
     const matchesRisk =
       riskFilter === 'ALL' || item.delay_risk?.toUpperCase() === riskFilter.toUpperCase();
 
     return matchesSearch && matchesRisk;
   });
+
+  const counts = {
+    ALL: shipments.length,
+    HIGH: shipments.filter((s) => s.delay_risk?.toUpperCase() === 'HIGH').length,
+    MEDIUM: shipments.filter((s) => s.delay_risk?.toUpperCase() === 'MEDIUM').length,
+    LOW: shipments.filter((s) => s.delay_risk?.toUpperCase() === 'LOW').length
+  };
 
   return (
     <div className="glass-panel table-section">
@@ -36,23 +57,41 @@ export default function ShipmentTable({ shipments, onSelectShipment, selectedShi
             <input
               id="shipment-search-input"
               type="text"
-              placeholder="Search product, order ID, supplier..."
+              placeholder="Search product, order, supplier, route..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="search-input"
+              aria-label="Search shipments"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                className="search-clear-btn"
+                onClick={() => setSearchTerm('')}
+                title="Clear search"
+                aria-label="Clear search input"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
 
           {/* Risk Level Pills */}
           <div className="risk-pills">
-            {['ALL', 'HIGH', 'MEDIUM', 'LOW'].map((risk) => (
+            {[
+              { key: 'ALL', label: 'All Risks', count: counts.ALL },
+              { key: 'HIGH', label: 'High', count: counts.HIGH },
+              { key: 'MEDIUM', label: 'Medium', count: counts.MEDIUM },
+              { key: 'LOW', label: 'Low', count: counts.LOW }
+            ].map(({ key, label, count }) => (
               <button
-                key={risk}
-                id={`filter-${risk.toLowerCase()}`}
-                className={`risk-pill-btn ${riskFilter === risk ? 'active' : ''} ${risk.toLowerCase()}`}
-                onClick={() => setRiskFilter(risk)}
+                key={key}
+                id={`filter-${key.toLowerCase()}`}
+                className={`risk-pill-btn ${riskFilter === key ? 'active' : ''} ${key.toLowerCase()}`}
+                onClick={() => setRiskFilter(key)}
               >
-                {risk === 'ALL' ? 'All Risks' : risk}
+                <span>{label}</span>
+                <span className="filter-count">{count}</span>
               </button>
             ))}
           </div>
@@ -64,19 +103,37 @@ export default function ShipmentTable({ shipments, onSelectShipment, selectedShi
         <table className="custom-table" id="shipments-data-table">
           <thead>
             <tr>
-              <th>Shipment & Product</th>
-              <th>Route & Supplier</th>
-              <th>Transit Progress</th>
-              <th>Delay Risk</th>
-              <th>Status</th>
-              <th className="text-right">Prescriptive Action</th>
+              <th style={{ width: '26%' }}>Shipment & Product</th>
+              <th style={{ width: '21%' }}>Route & Supplier</th>
+              <th style={{ width: '18%' }}>Transit Progress</th>
+              <th style={{ width: '14%' }}>Delay Risk</th>
+              <th style={{ width: '11%' }}>Status</th>
+              <th style={{ width: '10%' }} className="text-right">
+                Prescriptive Action
+              </th>
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan="6" className="empty-state-cell">
-                  No shipments matched your search criteria.
+                  <div className="table-empty-state">
+                    <Filter size={28} className="empty-icon" />
+                    <p className="empty-title">No matching shipments found</p>
+                    <p className="empty-desc">
+                      No shipments matched your search criteria or selected risk filter.
+                    </p>
+                    <button
+                      className="btn btn-outline-cyan btn-sm empty-reset-btn"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setRiskFilter('ALL');
+                      }}
+                    >
+                      <RotateCcw size={13} />
+                      <span>Reset Filters</span>
+                    </button>
+                  </div>
                 </td>
               </tr>
             ) : (
@@ -96,7 +153,9 @@ export default function ShipmentTable({ shipments, onSelectShipment, selectedShi
                     {/* Product & Order */}
                     <td>
                       <div className="cell-product">
-                        <span className="product-name">{s.product}</span>
+                        <span className="product-name" title={s.product}>
+                          {s.product}
+                        </span>
                         <div className="product-meta">
                           <span className="meta-badge">{s.order_id || `#${s.shipment_id}`}</span>
                           <span className="meta-category">{s.category || 'Standard Goods'}</span>
@@ -108,9 +167,9 @@ export default function ShipmentTable({ shipments, onSelectShipment, selectedShi
                     <td>
                       <div className="cell-route">
                         <div className="route-endpoints">
-                          <span>{s.origin || 'Origin'}</span>
+                          <span className="origin-city">{s.origin || 'Origin'}</span>
                           <ArrowRight size={13} className="route-arrow" />
-                          <span className="destination">{s.destination || 'Destination'}</span>
+                          <span className="destination-city">{s.destination || 'Destination'}</span>
                         </div>
                         <span className="supplier-name">{s.supplier}</span>
                       </div>
@@ -120,10 +179,10 @@ export default function ShipmentTable({ shipments, onSelectShipment, selectedShi
                     <td>
                       <div className="cell-progress">
                         <div className="progress-labels">
-                          <span>
-                            <strong>{s.days_in_transit}d</strong> elapsed
+                          <span className="progress-days">
+                            <strong>{s.days_in_transit}d</strong> / {s.expected_delivery_days}d
                           </span>
-                          <span>{s.expected_delivery_days}d expected</span>
+                          <span className="progress-pct-label">{progressPct}%</span>
                         </div>
                         <div className="progress-bar-track">
                           <div
@@ -152,10 +211,16 @@ export default function ShipmentTable({ shipments, onSelectShipment, selectedShi
                               : 'badge-risk-low'
                           }`}
                         >
-                          <ShieldAlert size={12} />
-                          {s.delay_risk} Risk
+                          {s.delay_risk === 'High' ? (
+                            <ShieldAlert size={12} className="badge-icon" />
+                          ) : s.delay_risk === 'Medium' ? (
+                            <Clock size={12} className="badge-icon" />
+                          ) : (
+                            <ShieldCheck size={12} className="badge-icon" />
+                          )}
+                          <span>{s.delay_risk} Risk</span>
                         </span>
-                        {s.delay_probability && (
+                        {s.delay_probability !== undefined && (
                           <span className="risk-pct">{s.delay_probability}% probability</span>
                         )}
                       </div>
@@ -174,7 +239,7 @@ export default function ShipmentTable({ shipments, onSelectShipment, selectedShi
                                 : 'dot-green'
                             }`}
                           />
-                          {s.status || 'Active'}
+                          <span>{s.status || 'Active'}</span>
                         </span>
                         <span className="shipping-mode">{s.shipping_mode}</span>
                       </div>
@@ -185,15 +250,20 @@ export default function ShipmentTable({ shipments, onSelectShipment, selectedShi
                       <button
                         id={`btn-prescribe-${s.shipment_id}`}
                         className={`btn btn-sm ${
-                          isSelected ? 'btn-purple' : 'btn-outline-cyan'
+                          isSelected ? 'btn-purple active-prescribe' : 'btn-outline-cyan'
                         }`}
                         onClick={(e) => {
                           e.stopPropagation();
                           onSelectShipment(s);
                         }}
+                        title={
+                          isSelected
+                            ? 'Selected for prescriptive trade-off analysis'
+                            : 'Analyze prescriptive options'
+                        }
                       >
                         <Zap size={14} />
-                        <span>{isSelected ? 'Prescription Active' : 'Prescribe'}</span>
+                        <span>{isSelected ? 'Active' : 'Prescribe'}</span>
                       </button>
                     </td>
                   </tr>
