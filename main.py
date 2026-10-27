@@ -251,3 +251,67 @@ def get_outcomes(db: Session = Depends(get_db)):
             for item in records
         ]
     }
+    
+    
+@app.get("/decisions/{decision_id}/evaluation")
+def evaluate_decision(
+    decision_id: int,
+    db: Session = Depends(get_db)
+):
+    # Find the manager's decision
+    decision = (
+        db.query(Decision)
+        .filter(Decision.decision_id == decision_id)
+        .first()
+    )
+
+    if decision is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Decision not found"
+        )
+
+    # Find the recorded actual outcome
+    outcome = (
+        db.query(Outcome)
+        .filter(Outcome.decision_id == decision_id)
+        .order_by(Outcome.outcome_id)
+        .first()
+    )
+
+    if outcome is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No outcome recorded for this decision"
+        )
+
+    # Compare estimated and actual costs
+    cost_difference = outcome.actual_cost - decision.estimated_cost
+
+    percentage_difference = (
+        (cost_difference / decision.estimated_cost) * 100
+        if decision.estimated_cost > 0
+        else None
+    )
+
+    return {
+        "decision_id": decision_id,
+        "selected_option": decision.selected_option,
+        "estimated_cost": decision.estimated_cost,
+        "actual_cost": outcome.actual_cost,
+        "cost_difference": round(cost_difference, 2),
+        "percentage_difference": (
+            round(percentage_difference, 2)
+            if percentage_difference is not None
+            else None
+        ),
+        "cost_status": (
+            "Over budget"
+            if cost_difference > 0
+            else "Under budget"
+            if cost_difference < 0
+            else "On budget"
+        ),
+        "actual_delivery_days": outcome.actual_delivery_days
+    }
+
