@@ -27,3 +27,6 @@ jobs:
 
       - name: Run dataset validation
         run: python scripts/validate_dataset.py
+
+      - name: Run dataset cleaning
+        run: python scripts/clean_dataset.py
