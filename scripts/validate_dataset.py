@@ -9,7 +9,7 @@ DATA_PATH = (
 
 REQUIRED_COLUMNS = [
     "Type",
-    "Days for shipping (scheduled)",
+    "Days for shipment (scheduled)",
     "Late_delivery_risk",
 ]
 
