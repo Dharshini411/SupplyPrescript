@@ -30,3 +30,9 @@ jobs:
 
       - name: Run dataset cleaning
         run: python scripts/clean_dataset.py
+
+      - name: Upload cleaned dataset
+        uses: actions/upload-artifact@v4
+        with:
+          name: cleaned-supply-chain-dataset
+          path: data/cleaned_supply_chain.csv
