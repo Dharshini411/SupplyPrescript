@@ -1,4 +1,7 @@
 
+from services.prediction_service import predict_delay as get_delay_prediction
+from services.optimization_service import generate_recommendations
+
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -68,37 +71,26 @@ def get_shipments():
 class ShipmentPredictionRequest(BaseModel):
     expected_delivery_days: int
     days_in_transit: int
+class RecommendationRequest(BaseModel):
+    expected_delivery_days: int
+    days_in_transit: int
+    normal_shipping_cost: float
 
 
+# Delay prediction now comes from the separate service.
 @app.post("/predict-delay")
 def predict_delay(shipment: ShipmentPredictionRequest):
-    expected = shipment.expected_delivery_days
-    elapsed = shipment.days_in_transit
+    try:
+        return get_delay_prediction(
+            shipment.expected_delivery_days,
+            shipment.days_in_transit
+        )
 
-    if expected <= 0 or elapsed < 0:
+    except ValueError as error:
         raise HTTPException(
             status_code=400,
-            detail="Enter valid delivery days"
+            detail=str(error)
         )
-
-    if elapsed >= expected:
-        risk = "High"
-        message = "Shipment may be delayed"
-    elif elapsed >= expected * 0.75:
-        risk = "Medium"
-        message = "Shipment is approaching its delivery deadline"
-    else:
-        risk = "Low"
-        message = (
-            "Shipment is currently within its expected delivery time"
-        )
-
-    return {
-        "expected_delivery_days": expected,
-        "days_in_transit": elapsed,
-        "delay_risk": risk,
-        "message": message
-    }
 
 
 class DecisionRequest(BaseModel):
@@ -109,6 +101,35 @@ class DecisionRequest(BaseModel):
         "delay_launch"
     ]
     estimated_cost: float
+    
+
+@app.post("/recommendations")
+def get_recommendations(request: RecommendationRequest):
+
+    try:
+        # Step 1: Predict shipment delay
+        prediction = get_delay_prediction(
+            request.expected_delivery_days,
+            request.days_in_transit
+        )
+
+        # Step 2: Generate optimization recommendations
+        optimization = generate_recommendations(
+            prediction["delay_risk"],
+            request.normal_shipping_cost
+        )
+
+        # Step 3: Return combined results
+        return {
+            "prediction": prediction,
+            "optimization": optimization
+        }
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
 
 
 @app.post("/decisions")
@@ -251,14 +272,14 @@ def get_outcomes(db: Session = Depends(get_db)):
             for item in records
         ]
     }
-    
-    
+
+
 @app.get("/decisions/{decision_id}/evaluation")
 def evaluate_decision(
     decision_id: int,
     db: Session = Depends(get_db)
 ):
-    # Find the manager's decision
+    # Find the manager's decision.
     decision = (
         db.query(Decision)
         .filter(Decision.decision_id == decision_id)
@@ -271,7 +292,7 @@ def evaluate_decision(
             detail="Decision not found"
         )
 
-    # Find the recorded actual outcome
+    # Find the recorded actual outcome.
     outcome = (
         db.query(Outcome)
         .filter(Outcome.decision_id == decision_id)
@@ -285,7 +306,7 @@ def evaluate_decision(
             detail="No outcome recorded for this decision"
         )
 
-    # Compare estimated and actual costs
+    # Compare estimated and actual costs.
     cost_difference = outcome.actual_cost - decision.estimated_cost
 
     percentage_difference = (
@@ -314,4 +335,3 @@ def evaluate_decision(
         ),
         "actual_delivery_days": outcome.actual_delivery_days
     }
-

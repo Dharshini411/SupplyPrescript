@@ -1,0 +1,26 @@
+def predict_delay(expected_days: int, elapsed_days: int):
+    """
+    Temporary rule-based delay prediction service.
+    """
+
+    if expected_days <= 0 or elapsed_days < 0:
+        raise ValueError("Enter valid delivery days")
+
+    if elapsed_days >= expected_days:
+        risk = "High"
+        message = "Shipment may be delayed"
+
+    elif elapsed_days >= expected_days * 0.75:
+        risk = "Medium"
+        message = "Shipment is approaching its delivery deadline"
+
+    else:
+        risk = "Low"
+        message = "Shipment is currently within its expected delivery time"
+
+    return {
+        "expected_delivery_days": expected_days,
+        "days_in_transit": elapsed_days,
+        "delay_risk": risk,
+        "message": message
+    }
