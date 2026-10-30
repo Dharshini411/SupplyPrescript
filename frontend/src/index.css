@@ -336,24 +336,27 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .badge-risk-high {
-  background: rgba(239, 68, 68, 0.16);
+  background: rgba(239, 68, 68, 0.18);
   color: #fca5a5;
-  border-color: rgba(239, 68, 68, 0.38);
-  box-shadow: 0 0 10px rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.45);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.16);
+  font-weight: 700;
 }
 
 .badge-risk-medium {
-  background: rgba(245, 158, 11, 0.16);
+  background: rgba(245, 158, 11, 0.18);
   color: #fde68a;
-  border-color: rgba(245, 158, 11, 0.38);
-  box-shadow: 0 0 10px rgba(245, 158, 11, 0.1);
+  border-color: rgba(245, 158, 11, 0.45);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.14);
+  font-weight: 700;
 }
 
 .badge-risk-low {
-  background: rgba(16, 185, 129, 0.16);
+  background: rgba(16, 185, 129, 0.18);
   color: #a7f3d0;
-  border-color: rgba(16, 185, 129, 0.38);
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.45);
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.14);
+  font-weight: 700;
 }
 
 .badge-tag {
@@ -580,6 +583,23 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.01em;
 }
 
+.title-with-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.shipments-count-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #38bdf8;
+  background: rgba(6, 182, 212, 0.15);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  padding: 0.15rem 0.6rem;
+  border-radius: 9999px;
+  letter-spacing: 0.02em;
+}
+
 .table-header-desc {
   font-size: 0.82rem;
   color: var(--text-secondary);
@@ -763,11 +783,12 @@ h1, h2, h3, h4, h5, h6 {
   -webkit-overflow-scrolling: touch;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
+  background: rgba(9, 15, 29, 0.4);
 }
 
 .custom-table {
   width: 100%;
-  min-width: 940px;
+  min-width: 960px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 0.85rem;
@@ -775,16 +796,16 @@ h1, h2, h3, h4, h5, h6 {
 
 .custom-table th {
   text-align: left;
-  padding: 0.85rem 1.15rem;
+  padding: 0.9rem 1.15rem;
   font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-muted);
   border-bottom: 1px solid var(--border-subtle);
-  background: rgba(9, 15, 29, 0.75);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(9, 15, 29, 0.85);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   position: sticky;
   top: 0;
   z-index: 2;
@@ -792,15 +813,15 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .custom-table td {
-  padding: 0.95rem 1.15rem;
+  padding: 1rem 1.15rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   vertical-align: middle;
-  height: 72px;
+  height: 80px;
 }
 
 .table-row {
   cursor: pointer;
-  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 
 .table-row:hover {
@@ -808,19 +829,58 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .table-row.row-selected {
-  background-color: rgba(6, 182, 212, 0.08);
+  background-color: rgba(6, 182, 212, 0.09);
   box-shadow: inset 4px 0 0 var(--accent-cyan);
 }
 
 .table-row.row-selected td {
-  border-bottom-color: rgba(6, 182, 212, 0.18);
+  border-bottom-color: rgba(6, 182, 212, 0.2);
 }
 
 /* Cell Specifics */
+
+/* 1. Product Cell */
 .cell-product {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.45rem;
+  min-width: 190px;
+  max-width: 270px;
+}
+
+.product-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.product-icon-avatar {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  border-radius: var(--radius-sm);
+  background: rgba(6, 182, 212, 0.1);
+  border: 1px solid rgba(6, 182, 212, 0.25);
+  color: var(--accent-cyan);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+  transition: all 0.2s ease;
+}
+
+.table-row:hover .product-icon-avatar {
+  background: rgba(6, 182, 212, 0.18);
+  border-color: rgba(6, 182, 212, 0.4);
+  transform: scale(1.04);
+}
+
+.product-name-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  overflow: hidden;
 }
 
 .product-name {
@@ -831,7 +891,16 @@ h1, h2, h3, h4, h5, h6 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 250px;
+  line-height: 1.3;
+}
+
+.product-customer-segment {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .product-meta {
@@ -844,83 +913,201 @@ h1, h2, h3, h4, h5, h6 {
 .meta-badge {
   font-size: 0.7rem;
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.22);
   padding: 0.12rem 0.45rem;
   border-radius: var(--radius-sm);
-  color: var(--text-accent);
+  color: #38bdf8;
   font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .meta-category {
-  font-size: 0.72rem;
-  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.12rem 0.45rem;
+  border-radius: var(--radius-sm);
 }
 
+/* 2. Route & Supplier Cell */
 .cell-route {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.45rem;
+  min-width: 170px;
 }
 
-.route-endpoints {
+.route-flow {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  font-size: 0.82rem;
+}
+
+.route-origin,
+.route-destination {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.route-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.origin-dot {
+  background: #34d399;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.6);
+}
+
+.destination-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.6);
 }
 
 .origin-city {
   color: var(--text-secondary);
   font-weight: 500;
-}
-
-.route-arrow {
-  color: var(--accent-cyan);
-  flex-shrink: 0;
-  opacity: 0.85;
+  font-size: 0.8rem;
 }
 
 .destination-city {
   font-weight: 600;
   color: #ffffff;
+  font-size: 0.82rem;
 }
 
-.supplier-name {
+.route-line-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--accent-cyan);
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+
+.route-dotted-line {
+  width: 10px;
+  height: 1px;
+  border-top: 1px dashed rgba(6, 182, 212, 0.4);
+}
+
+.route-arrow {
+  color: var(--accent-cyan);
+  flex-shrink: 0;
+}
+
+.route-supplier {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
   font-size: 0.72rem;
   color: var(--text-muted);
 }
 
+.supplier-icon {
+  color: var(--accent-cyan);
+  opacity: 0.8;
+  flex-shrink: 0;
+}
+
+.supplier-prefix {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.supplier-name {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+/* 3. Transit Progress Cell */
 .cell-progress {
-  min-width: 140px;
-  max-width: 180px;
+  min-width: 160px;
+  max-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
 }
 
 .progress-labels {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 0.72rem;
-  color: var(--text-secondary);
-  margin-bottom: 0.35rem;
+  gap: 0.5rem;
 }
 
-.progress-days strong {
+.progress-days {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2rem;
+}
+
+.days-current {
+  font-weight: 700;
   color: #ffffff;
 }
 
-.progress-pct-label {
+.days-separator {
+  color: var(--text-muted);
+}
+
+.days-total {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.days-unit-label {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  margin-left: 0.15rem;
+}
+
+.progress-pct-badge {
   font-size: 0.7rem;
   font-weight: 700;
-  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  padding: 0.05rem 0.4rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+}
+
+.pct-normal {
+  background: rgba(6, 182, 212, 0.12);
+  color: #38bdf8;
+  border-color: rgba(6, 182, 212, 0.25);
+}
+
+.pct-warning {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+.pct-danger {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.35);
 }
 
 .progress-bar-track {
-  height: 6px;
+  height: 7px;
   background: rgba(255, 255, 255, 0.08);
   border-radius: 9999px;
   overflow: hidden;
+  position: relative;
+}
+
+.track-overdue {
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.35);
 }
 
 .progress-bar-fill {
@@ -929,38 +1116,137 @@ h1, h2, h3, h4, h5, h6 {
   transition: width 0.4s ease;
 }
 
-.fill-danger { background: linear-gradient(90deg, #f59e0b, #ef4444); }
-.fill-warning { background: linear-gradient(90deg, #38bdf8, #f59e0b); }
-.fill-success { background: linear-gradient(90deg, #06b6d4, #10b981); }
+.fill-danger {
+  background: linear-gradient(90deg, #f59e0b, #ef4444);
+}
 
+.fill-warning {
+  background: linear-gradient(90deg, #38bdf8, #f59e0b);
+}
+
+.fill-success {
+  background: linear-gradient(90deg, #06b6d4, #10b981);
+}
+
+.fill-overdue-striped {
+  background-image: linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.2) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.2) 50%,
+    rgba(255, 255, 255, 0.2) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 14px 14px;
+  animation: progress-stripes 1.5s linear infinite;
+}
+
+@keyframes progress-stripes {
+  from {
+    background-position: 14px 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.progress-footer-caption {
+  display: flex;
+  align-items: center;
+}
+
+.transit-caption {
+  font-size: 0.68rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 500;
+}
+
+/* 4. Delay Risk Cell */
 .cell-risk {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.35rem;
   align-items: flex-start;
+  min-width: 120px;
 }
 
-.risk-pct {
+.risk-probability-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  width: 100%;
+}
+
+.probability-labels {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   font-size: 0.7rem;
+}
+
+.prob-label {
   color: var(--text-muted);
-  font-weight: 500;
+}
+
+.prob-number {
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
+.mini-prob-track {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 9999px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.mini-prob-fill {
+  height: 100%;
+  border-radius: 9999px;
+}
+
+/* 5. Delivery Status Cell */
 .cell-status {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.35rem;
   align-items: flex-start;
+  min-width: 130px;
 }
 
-.status-indicator {
+.status-pill {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  font-size: 0.78rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.74rem;
   font-weight: 600;
-  color: #ffffff;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.status-pill-on-schedule {
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.status-pill-approaching {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.status-pill-late {
+  background: rgba(239, 68, 68, 0.14);
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.35);
 }
 
 .status-dot {
@@ -973,11 +1259,13 @@ h1, h2, h3, h4, h5, h6 {
 .dot-red {
   background: #ef4444;
   box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
+  animation: pulse-dot 2s infinite ease-in-out;
 }
 
 .dot-amber {
   background: #f59e0b;
   box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+  animation: pulse-dot 2s infinite ease-in-out;
 }
 
 .dot-green {
@@ -985,13 +1273,41 @@ h1, h2, h3, h4, h5, h6 {
   box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
 }
 
-.shipping-mode {
-  font-size: 0.7rem;
+@keyframes pulse-dot {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(1.15);
+  }
+}
+
+.status-badge-icon {
+  flex-shrink: 0;
+}
+
+.status-text {
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.shipping-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.68rem;
   color: var(--text-muted);
   background: rgba(255, 255, 255, 0.04);
-  padding: 0.1rem 0.35rem;
+  padding: 0.15rem 0.5rem;
   border-radius: var(--radius-sm);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  white-space: nowrap;
+}
+
+.shipping-mode-badge .mode-icon {
+  color: var(--text-secondary);
 }
 
 /* Empty State */
@@ -1805,6 +2121,33 @@ h1, h2, h3, h4, h5, h6 {
     flex-direction: column;
     align-items: flex-start;
   }
+  .table-section {
+    padding: 1.25rem;
+  }
+  .table-controls {
+    gap: 1rem;
+  }
+  .search-input-wrapper {
+    min-width: 240px;
+  }
+  .custom-table {
+    min-width: 860px;
+    font-size: 0.82rem;
+  }
+  .custom-table th,
+  .custom-table td {
+    padding: 0.8rem 0.95rem;
+  }
+  .cell-product {
+    min-width: 170px;
+    max-width: 230px;
+  }
+  .cell-route {
+    min-width: 150px;
+  }
+  .cell-progress {
+    min-width: 140px;
+  }
 }
 
 @media (max-width: 768px) {
@@ -1815,17 +2158,131 @@ h1, h2, h3, h4, h5, h6 {
   .kpi-grid {
     grid-template-columns: 1fr;
   }
-  .table-controls {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .search-input {
-    width: 100%;
-  }
   .outcome-form-grid {
     grid-template-columns: 1fr;
   }
   .full-width {
     grid-column: span 1;
+  }
+
+  /* Table Controls Stack on Mobile */
+  .table-section {
+    padding: 1rem;
+    border-radius: var(--radius-md);
+  }
+  .table-controls {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.85rem;
+  }
+  .table-header-title {
+    width: 100%;
+  }
+  .title-with-badge {
+    justify-content: space-between;
+  }
+  .filter-group {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    gap: 0.75rem;
+  }
+  .search-input-wrapper {
+    width: 100%;
+    min-width: 100%;
+  }
+  .search-input {
+    width: 100%;
+  }
+  .risk-pills {
+    width: 100%;
+    overflow-x: auto;
+    justify-content: space-between;
+  }
+  .risk-pill-btn {
+    flex: 1;
+    justify-content: center;
+    padding: 0.3rem 0.45rem;
+    font-size: 0.72rem;
+  }
+
+  /* Responsive Mobile Card View for Shipment Table */
+  .table-responsive {
+    border: none;
+    background: transparent;
+    overflow-x: visible;
+  }
+
+  .custom-table {
+    min-width: 100%;
+    display: block;
+    border-collapse: separate;
+    border-spacing: 0 1rem;
+  }
+
+  .custom-table thead {
+    display: none;
+  }
+
+  .custom-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    width: 100%;
+  }
+
+  .custom-table tr.table-row {
+    display: flex;
+    flex-direction: column;
+    background: rgba(13, 21, 39, 0.9);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 1.15rem;
+    gap: 0.85rem;
+    height: auto;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  }
+
+  .custom-table tr.table-row.row-selected {
+    background: rgba(6, 182, 212, 0.08);
+    border-color: var(--accent-cyan);
+    box-shadow: 0 0 16px rgba(6, 182, 212, 0.22), inset 0 0 0 1px var(--accent-cyan);
+  }
+
+  .custom-table td {
+    display: block;
+    padding: 0;
+    border: none;
+    height: auto;
+    width: 100% !important;
+  }
+
+  .custom-table td .cell-product {
+    max-width: 100%;
+  }
+
+  .custom-table td .cell-progress {
+    max-width: 100%;
+    min-width: 100%;
+  }
+
+  .custom-table td .cell-route {
+    max-width: 100%;
+  }
+
+  .custom-table td.text-right {
+    text-align: left;
+    margin-top: 0.35rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .custom-table td.text-right .btn {
+    width: 100%;
+    justify-content: center;
+    padding: 0.65rem;
+    font-size: 0.84rem;
   }
 }
