@@ -5,35 +5,37 @@ def generate_recommendations(
 ):
     """
     Temporary rule-based optimization service.
-    Generates shipment recovery options.
+    Recommendations depend on shipment delay risk.
     """
 
     if normal_shipping_cost < 0:
         raise ValueError("Shipping cost cannot be negative")
 
+    risk = delay_risk.strip().lower()
+
+    if risk not in ["low", "medium", "high"]:
+        raise ValueError("Delay risk must be Low, Medium, or High")
+
     recommendations = []
 
-    # Option 1: Air freight
-    air_cost = normal_shipping_cost * 2.5
+    # Low risk: no immediate intervention required.
+    if risk == "low":
+        return {
+            "delay_risk": "Low",
+            "message": "Shipment is within its expected timeline. Continue monitoring.",
+            "total_recommendations": 0,
+            "recommendations": []
+        }
 
-    recommendations.append({
-        "option": "air_freight",
-        "estimated_cost": round(air_cost, 2),
-        "estimated_delay_reduction_days": 5,
-        "description": "Use air freight to speed up delivery"
-    })
-
-    # Option 2: Secondary supplier
-    supplier_cost = normal_shipping_cost * 1.5
-
+    # Medium and High risk: secondary supplier.
     recommendations.append({
         "option": "secondary_supplier",
-        "estimated_cost": round(supplier_cost, 2),
+        "estimated_cost": round(normal_shipping_cost * 1.5, 2),
         "estimated_delay_reduction_days": 3,
         "description": "Arrange supply from a secondary supplier"
     })
 
-    # Option 3: Delay launch
+    # Medium and High risk: delay launch.
     recommendations.append({
         "option": "delay_launch",
         "estimated_cost": 0,
@@ -41,11 +43,22 @@ def generate_recommendations(
         "description": "Delay the product launch to accommodate shipment"
     })
 
-    # Sort options from lowest cost to highest cost.
-    recommendations.sort(key=lambda item: item["estimated_cost"])
+    # High risk: also consider air freight.
+    if risk == "high":
+        recommendations.append({
+            "option": "air_freight",
+            "estimated_cost": round(normal_shipping_cost * 2.5, 2),
+            "estimated_delay_reduction_days": 5,
+            "description": "Use air freight to speed up delivery"
+        })
+
+    recommendations.sort(
+        key=lambda item: item["estimated_cost"]
+    )
 
     return {
-        "delay_risk": delay_risk,
+        "delay_risk": risk.capitalize(),
+        "message": "Recovery options generated based on shipment delay risk.",
         "total_recommendations": len(recommendations),
         "recommendations": recommendations
     }
