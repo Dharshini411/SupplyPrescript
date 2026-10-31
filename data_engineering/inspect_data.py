@@ -5,6 +5,7 @@ This script only reads the raw file. It does not change or write any data.
 
 Steps included so far:
   1. Load the raw DataCo CSV (ISO-8859-1) and print its size
+  2. Show every column with its data type and an example value
 """
 
 from pathlib import Path
@@ -13,6 +14,9 @@ import pandas as pd
 
 RAW_ENCODING = "ISO-8859-1"  # the raw file is not UTF-8
 DEFAULT_INPUT = Path("data/raw/DataCoSupplyChainDataset.csv")
+
+# pandas type -> plain name (pandas 2 calls text "object", pandas 3 calls it "str")
+TYPE_NAMES = {"int64": "integer", "float64": "decimal"}
 
 
 def load_raw(path):
@@ -25,9 +29,26 @@ def load_raw(path):
     return pd.read_csv(path, encoding=RAW_ENCODING, low_memory=False)
 
 
+def type_name(series):
+    return TYPE_NAMES.get(str(series.dtype), "text")
+
+
+def show_columns(raw):
+    """Print every column with its data type and the first non-empty value."""
+    print(f"{'#':>3}  {'column':<32} {'type':<8} example")
+    for i, col in enumerate(raw.columns, 1):
+        values = raw[col].dropna()
+        example = str(values.iloc[0])[:30] if len(values) else "(all empty)"
+        print(f"{i:>3}  {col:<32} {type_name(raw[col]):<8} {example}")
+    counts = pd.Series([type_name(raw[c]) for c in raw.columns]).value_counts()
+    print("\nColumns per type: " + ", ".join(f"{t} {n}" for t, n in counts.items()))
+
+
 def main():
     raw = load_raw(DEFAULT_INPUT)
     print(f"Rows: {len(raw):,}   Columns: {raw.shape[1]}")
+    print()
+    show_columns(raw)
 
 
 if __name__ == "__main__":
