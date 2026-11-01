@@ -6,6 +6,7 @@ This script only reads the raw file. It does not change or write any data.
 Steps included so far:
   1. Load the raw DataCo CSV (ISO-8859-1) and print its size
   2. Show every column with its data type and an example value
+  3. Count missing values per column
 """
 
 from pathlib import Path
@@ -44,11 +45,25 @@ def show_columns(raw):
     print("\nColumns per type: " + ", ".join(f"{t} {n}" for t, n in counts.items()))
 
 
+def show_missing(raw):
+    """Print every column that has missing (empty) values, with count and share."""
+    missing = raw.isna().sum()
+    missing = missing[missing > 0].sort_values(ascending=False)
+    print(f"{'column':<32} {'missing':>9} {'share':>8}")
+    for col, n in missing.items():
+        share = n / len(raw)
+        share_text = "<0.1%" if share < 0.001 else f"{share:.1%}"
+        print(f"{col:<32} {n:>9,} {share_text:>8}")
+    print(f"\nColumns with missing values: {len(missing)} of {raw.shape[1]}")
+
+
 def main():
     raw = load_raw(DEFAULT_INPUT)
     print(f"Rows: {len(raw):,}   Columns: {raw.shape[1]}")
     print()
     show_columns(raw)
+    print()
+    show_missing(raw)
 
 
 if __name__ == "__main__":
