@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, CheckCircle, AlertCircle, DollarSign, ShieldCheck, Loader2 } from 'lucide-react';
 import { apiService } from '../services/api';
 
@@ -9,13 +9,23 @@ export default function DecisionModal({
   option,
   onDecisionSaved
 }) {
-  if (!isOpen || !shipment || !option) return null;
-
-  const [cost, setCost] = useState(option.estimated_cost || 0);
+  const [cost, setCost] = useState(option?.estimated_cost || 0);
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
+
+  // Synchronize state when target option or shipment changes
+  useEffect(() => {
+    if (option) {
+      setCost(option.estimated_cost || 0);
+      setNotes('');
+      setError(null);
+      setSuccessMessage(null);
+    }
+  }, [option, shipment?.shipment_id]);
+
+  if (!isOpen || !shipment || !option) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -103,8 +113,24 @@ export default function DecisionModal({
               <span className="summary-value text-cyan font-bold">{option.name}</span>
             </div>
             <div className="form-summary-row">
-              <span className="summary-label">Estimated Days to Deliver:</span>
-              <span className="summary-value text-green font-bold">{option.new_delivery_days} days</span>
+              <span className="summary-label">Estimated Additional Cost:</span>
+              <span className="summary-value text-cyan font-bold">+${Number(option.estimated_cost || 0).toLocaleString()}</span>
+            </div>
+            <div className="form-summary-row">
+              <span className="summary-label">Total Delivery Time:</span>
+              <span className="summary-value text-white font-bold">{option.new_delivery_days} days</span>
+            </div>
+            <div className="form-summary-row">
+              <span className="summary-label">Days Saved:</span>
+              <span className="summary-value text-green font-bold">
+                {option.transit_reduction_days > 0
+                  ? `${option.transit_reduction_days} days saved`
+                  : '0 days (SLA Extended)'}
+              </span>
+            </div>
+            <div className="form-summary-row">
+              <span className="summary-label">Risk Impact:</span>
+              <span className="summary-value text-purple font-bold">{option.risk_reduction}</span>
             </div>
           </div>
 

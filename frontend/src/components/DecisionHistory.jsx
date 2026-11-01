@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { History, CheckCircle, Clock, DollarSign, PlusCircle, ArrowUpRight, Award } from 'lucide-react';
+import { CheckCircle, PlusCircle, Award } from 'lucide-react';
 import { apiService } from '../services/api';
 
 export default function DecisionHistory({ decisions, outcomes, onOutcomeRecorded }) {

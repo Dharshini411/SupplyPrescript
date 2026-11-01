@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
-import { X, Sliders, Play, AlertTriangle, ShieldCheck, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { X, Sliders, Play, AlertTriangle, ShieldCheck, ShieldAlert } from 'lucide-react';
 import { apiService } from '../services/api';
 
 export default function DelayPredictorModal({ isOpen, onClose }) {
-  if (!isOpen) return null;
-
   const [expectedDays, setExpectedDays] = useState(14);
   const [daysElapsed, setDaysElapsed] = useState(12);
   const [prediction, setPrediction] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  if (!isOpen) return null;
 
   const handlePredict = async (e) => {
     e.preventDefault();
