@@ -563,6 +563,404 @@ h1, h2, h3, h4, h5, h6 {
   line-height: 1.4;
 }
 
+/* KPI Trend Indicators */
+.kpi-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  margin-top: 0.25rem;
+  width: fit-content;
+  line-height: 1.3;
+}
+
+.kpi-trend.trend-cyan {
+  background: rgba(6, 182, 212, 0.12);
+  color: #38bdf8;
+  border: 1px solid rgba(6, 182, 212, 0.25);
+}
+
+.kpi-trend.trend-rose {
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+.kpi-trend.trend-amber {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.25);
+}
+
+.kpi-trend.trend-purple {
+  background: rgba(139, 92, 246, 0.12);
+  color: #c084fc;
+  border: 1px solid rgba(139, 92, 246, 0.25);
+}
+
+/* Risk Analytics & Exposure Dashboard Panel */
+.risk-analytics-panel {
+  padding: 1.65rem 1.85rem;
+  margin-bottom: 2rem;
+  border-radius: var(--radius-lg);
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 2rem;
+  background: linear-gradient(135deg, rgba(13, 21, 39, 0.85) 0%, rgba(17, 27, 49, 0.9) 100%);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 10px 28px -4px rgba(0, 0, 0, 0.5);
+}
+
+.chart-column, .exposure-column {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.chart-column {
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  padding-right: 2rem;
+}
+
+.analytics-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.header-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.analytics-icon-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.analytics-icon-badge.cyan {
+  background: rgba(6, 182, 212, 0.15);
+  color: var(--accent-cyan);
+  border: 1px solid rgba(6, 182, 212, 0.3);
+}
+
+.analytics-icon-badge.amber {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.analytics-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.2;
+}
+
+.analytics-subtitle {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  margin-top: 0.15rem;
+}
+
+.analytics-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--accent-cyan);
+  background: rgba(6, 182, 212, 0.08);
+  border: 1px solid rgba(6, 182, 212, 0.2);
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+}
+
+/* Donut Chart Container & SVG */
+.donut-chart-container {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+  flex: 1;
+}
+
+.donut-wrapper {
+  width: 140px;
+  height: 140px;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.donut-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.donut-bg-circle {
+  stroke: rgba(255, 255, 255, 0.06);
+}
+
+.donut-segment {
+  cursor: pointer;
+  transition: stroke-width 0.25s ease, filter 0.25s ease;
+}
+
+.donut-segment.seg-high {
+  stroke: #ef4444;
+}
+
+.donut-segment.seg-medium {
+  stroke: #f59e0b;
+}
+
+.donut-segment.seg-low {
+  stroke: #10b981;
+}
+
+.donut-segment:hover, .donut-segment.segment-active {
+  filter: drop-shadow(0 0 6px currentColor);
+}
+
+.donut-center-number {
+  fill: #ffffff;
+  font-size: 22px;
+  font-weight: 800;
+  font-family: var(--font-heading);
+}
+
+.donut-center-label {
+  fill: var(--text-muted);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+/* Donut Legend Cards */
+.donut-legend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  flex: 1;
+}
+
+.legend-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  border-radius: var(--radius-md);
+  padding: 0.65rem 0.85rem;
+  transition: all 0.2s ease;
+  cursor: default;
+}
+
+.legend-card:hover, .legend-card.active {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
+  transform: translateX(3px);
+}
+
+.legend-card.legend-high.active {
+  border-color: rgba(239, 68, 68, 0.4);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.15);
+}
+
+.legend-card.legend-medium.active {
+  border-color: rgba(245, 158, 11, 0.4);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.15);
+}
+
+.legend-card.legend-low.active {
+  border-color: rgba(16, 185, 129, 0.4);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.15);
+}
+
+.legend-indicator {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.dot-rose { background: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, 0.6); }
+.dot-amber { background: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.6); }
+.dot-green { background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.6); }
+
+.legend-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.legend-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.82rem;
+}
+
+.legend-name {
+  color: #fff;
+  font-weight: 600;
+}
+
+.legend-pct {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.legend-caption {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  display: block;
+  margin-top: 0.1rem;
+}
+
+/* Total Shipment Exposure Section */
+.exposure-aggregate-badge {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  background: rgba(6, 182, 212, 0.08);
+  border: 1px solid rgba(6, 182, 212, 0.25);
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius-md);
+}
+
+.exposure-aggregate-label {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.exposure-aggregate-val {
+  font-size: 1.15rem;
+  color: var(--accent-cyan);
+}
+
+.exposure-bar-wrap {
+  margin-bottom: 1.25rem;
+}
+
+.exposure-bar-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.45rem;
+}
+
+.segmented-exposure-track {
+  width: 100%;
+  height: 12px;
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: 9999px;
+  overflow: hidden;
+  display: flex;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.seg-bar {
+  height: 100%;
+  transition: width 0.3s ease;
+}
+
+.seg-bar.seg-rose {
+  background: linear-gradient(90deg, #ef4444, #f87171);
+}
+
+.seg-bar.seg-amber {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+
+.seg-bar.seg-green {
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+
+.exposure-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.85rem;
+}
+
+.exposure-metric-card {
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: var(--radius-md);
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 85px;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.exposure-metric-card:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.exposure-metric-card.border-rose {
+  border-left: 3px solid #ef4444;
+}
+
+.exposure-metric-card.border-amber {
+  border-left: 3px solid #f59e0b;
+}
+
+.exposure-metric-card.border-green {
+  border-left: 3px solid #10b981;
+}
+
+.metric-card-top {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.metric-card-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.bg-rose { background: #ef4444; }
+.bg-amber { background: #f59e0b; }
+.bg-green { background: #10b981; }
+
+.metric-card-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.metric-card-val {
+  font-size: 1.25rem;
+  margin: 0.25rem 0 0.15rem 0;
+  line-height: 1.2;
+}
+
+.metric-card-sub {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
 /* Shipment Table Section */
 .table-section {
   padding: 1.75rem;
@@ -2612,6 +3010,17 @@ h1, h2, h3, h4, h5, h6 {
   .kpi-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+  .risk-analytics-panel {
+    grid-template-columns: 1fr;
+    gap: 1.75rem;
+    padding: 1.35rem;
+  }
+  .chart-column {
+    border-right: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding-right: 0;
+    padding-bottom: 1.75rem;
+  }
   .options-grid {
     grid-template-columns: repeat(2, 1fr);
     gap: 1.25rem;
@@ -2682,6 +3091,24 @@ h1, h2, h3, h4, h5, h6 {
   }
   .full-width {
     grid-column: span 1;
+  }
+
+  /* Risk Analytics & Exposure mobile view */
+  .donut-chart-container {
+    flex-direction: column;
+    align-items: center;
+    gap: 1.25rem;
+  }
+  .donut-legend-list {
+    width: 100%;
+  }
+  .exposure-breakdown-grid {
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+  }
+  .exposure-aggregate-badge {
+    width: 100%;
+    justify-content: space-between;
   }
 
   /* Trade-off comparator mobile view */
