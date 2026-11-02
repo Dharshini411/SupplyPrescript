@@ -7,6 +7,7 @@ Steps included so far:
   1. Load the raw DataCo CSV (ISO-8859-1) and print its size
   2. Show every column with its data type and an example value
   3. Count missing values per column
+  4. Check for duplicate rows and repeated IDs
 """
 
 from pathlib import Path
@@ -57,6 +58,21 @@ def show_missing(raw):
     print(f"\nColumns with missing values: {len(missing)} of {raw.shape[1]}")
 
 
+def show_duplicates(raw):
+    """Check for fully repeated rows and repeated item IDs."""
+    full_dups = int(raw.duplicated().sum())
+    item_dups = int(raw["Order Item Id"].duplicated().sum())
+    items_per_order = raw.groupby("Order Id").size()
+    print(f"Fully duplicated rows:       {full_dups:,}")
+    print(f"Repeated Order Item Id:      {item_dups:,}   (each item should appear once)")
+    print(f"Distinct orders (Order Id):  {len(items_per_order):,}")
+    print(
+        "Items per order:             "
+        f"min {items_per_order.min()}, max {items_per_order.max()}, average {items_per_order.mean():.2f}"
+    )
+    print("A repeated Order Id is normal: one order can contain several items.")
+
+
 def main():
     raw = load_raw(DEFAULT_INPUT)
     print(f"Rows: {len(raw):,}   Columns: {raw.shape[1]}")
@@ -64,6 +80,8 @@ def main():
     show_columns(raw)
     print()
     show_missing(raw)
+    print()
+    show_duplicates(raw)
 
 
 if __name__ == "__main__":
