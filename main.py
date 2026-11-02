@@ -1,7 +1,7 @@
 
 from services.prediction_service import predict_delay as get_delay_prediction
 from services.optimization_service import generate_recommendations
-
+from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -21,6 +21,13 @@ app = FastAPI(
     title="SupplyPrescript API",
     description="Backend for supply-chain decision support",
     version="1.1.0"
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
