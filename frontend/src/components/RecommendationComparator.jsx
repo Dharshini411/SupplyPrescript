@@ -348,6 +348,234 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
         })}
       </div>
 
+      {/* Visual Cost vs Delivery Time Comparison Chart */}
+      <div className="glass-panel visual-chart-section" id="cost-delivery-chart-section">
+        <div className="chart-section-header">
+          <div className="chart-header-title-wrap">
+            <div className="chart-icon-box">
+              <BarChart3 size={20} className="text-cyan" />
+            </div>
+            <div>
+              <h4 className="chart-section-title">Visual Cost vs. Delivery Time Trade-Off Chart</h4>
+              <p className="chart-section-subtitle">
+                Side-by-side comparative analysis of estimated surcharge, revised transit days, and SLA time saved
+              </p>
+            </div>
+          </div>
+
+          {/* Interactive Chart Legend */}
+          <div className="chart-legend">
+            <div className="legend-indicator-item">
+              <span className="legend-color-box bg-cyan" />
+              <span>Estimated Surcharge ($)</span>
+            </div>
+            <div className="legend-indicator-item">
+              <span className="legend-color-box bg-purple" />
+              <span>Total Delivery Time (Days)</span>
+            </div>
+            <div className="legend-indicator-item">
+              <span className="legend-line-sample dashed-amber" />
+              <span>Target SLA ({shipment.expected_delivery_days}d)</span>
+            </div>
+          </div>
+        </div>
+
+        {/* 3-Column Comparative Visual Cards */}
+        {(() => {
+          const maxCost = Math.max(...options.map((o) => o.estimated_cost || 0), 1000);
+          const maxDeliveryDays = Math.max(
+            ...options.map((o) => o.new_delivery_days || 0),
+            shipment.expected_delivery_days || 14,
+            1
+          );
+          const expectedSLA = shipment.expected_delivery_days || 14;
+          const slaMarkerPct = Math.min(100, Math.max(10, Math.round((expectedSLA / maxDeliveryDays) * 100)));
+
+          return (
+            <div className="visual-chart-grid">
+              {options.map((opt) => {
+                const isSelected = selectedOptionId === opt.id;
+                const costWidthPct = Math.max(12, Math.round(((opt.estimated_cost || 0) / maxCost) * 100));
+                const timeWidthPct = Math.max(15, Math.round(((opt.new_delivery_days || 0) / maxDeliveryDays) * 100));
+                const isAheadOfSLA = opt.new_delivery_days < expectedSLA;
+                const isExtendingSLA = opt.new_delivery_days > expectedSLA;
+
+                return (
+                  <div
+                    key={opt.id}
+                    id={`visual-chart-card-${opt.id}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
+                    className={`visual-chart-card ${isSelected ? 'active-chart-card' : ''} ${
+                      opt.recommended ? 'recommended-chart-card' : ''
+                    }`}
+                    onClick={() => handleSelectOption(opt.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleSelectOption(opt.id);
+                      }
+                    }}
+                  >
+                    {/* Top Meta */}
+                    <div className="chart-card-top">
+                      <div className="chart-card-title-group">
+                        <div className="chart-card-icon-small">{getCardTheme(opt.id).icon}</div>
+                        <div>
+                          <h5 className="chart-card-name">{opt.name}</h5>
+                          <span className="chart-card-provider">{opt.provider}</span>
+                        </div>
+                      </div>
+
+                      {opt.recommended && (
+                        <div className="chart-ai-badge" title="AI recommendation engine selection">
+                          <Sparkles size={11} />
+                          <span>AI CHOICE</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Metric 1: Estimated Additional Cost Bar */}
+                    <div className="chart-metric-row">
+                      <div className="chart-metric-header">
+                        <span className="chart-metric-label">
+                          <DollarSign size={13} className="text-cyan" />
+                          <span>Additional Surcharge:</span>
+                        </span>
+                        <span className="chart-metric-val text-cyan font-bold">
+                          +${opt.estimated_cost?.toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="chart-bar-track" title={`Surcharge: +$${opt.estimated_cost?.toLocaleString()} (${costWidthPct}% of max scale)`}>
+                        <div
+                          className="chart-bar-fill fill-cyan"
+                          style={{ width: `${costWidthPct}%` }}
+                        >
+                          <span className="bar-inner-label">+${opt.estimated_cost?.toLocaleString()}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Metric 2: Total Delivery Time Bar with Target SLA Reference Line */}
+                    <div className="chart-metric-row">
+                      <div className="chart-metric-header">
+                        <span className="chart-metric-label">
+                          <Clock size={13} className="text-purple" />
+                          <span>Total Delivery Time:</span>
+                        </span>
+                        <span className="chart-metric-val text-white font-bold">
+                          {opt.new_delivery_days} days
+                        </span>
+                      </div>
+                      <div className="chart-bar-track relative-track" title={`Delivery: ${opt.new_delivery_days} days (Baseline SLA: ${expectedSLA} days)`}>
+                        {/* Target SLA Reference Marker */}
+                        <div
+                          className="sla-marker-line"
+                          style={{ left: `${slaMarkerPct}%` }}
+                          title={`Target SLA Threshold: ${expectedSLA} days`}
+                        >
+                          <span className="sla-marker-tag">SLA {expectedSLA}d</span>
+                        </div>
+
+                        {/* Delivery Time Fill Bar */}
+                        <div
+                          className={`chart-bar-fill ${
+                            isAheadOfSLA ? 'fill-green' : isExtendingSLA ? 'fill-amber' : 'fill-purple'
+                          }`}
+                          style={{ width: `${timeWidthPct}%` }}
+                        >
+                          <span className="bar-inner-label">{opt.new_delivery_days}d</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Metric 3: Meaningful Days Saved Callout */}
+                    <div className="chart-card-footer">
+                      <div
+                        className={`chart-days-saved-pill ${
+                          opt.transit_reduction_days > 0 ? 'pill-green' : 'pill-amber'
+                        }`}
+                      >
+                        {opt.transit_reduction_days > 0 ? (
+                          <>
+                            <Zap size={13} />
+                            <span>
+                              <strong>Saves {opt.transit_reduction_days} days</strong> ({Math.round((opt.transit_reduction_days / expectedSLA) * 100)}% transit acceleration)
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Clock size={13} />
+                            <span>
+                              <strong>0 days saved</strong> (SLA milestone extended by 2d buffer)
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      {/* Cost-to-Time Efficiency Ratio */}
+                      <div className="chart-efficiency-row">
+                        <span className="efficiency-label">Efficiency Ratio:</span>
+                        <span className="efficiency-val font-bold">
+                          {opt.transit_reduction_days > 0
+                            ? `$${Math.round(opt.estimated_cost / opt.transit_reduction_days).toLocaleString()} / day saved`
+                            : 'Zero expedited freight fee'}
+                        </span>
+                      </div>
+
+                      {/* Quick Selection Indicator Button */}
+                      <button
+                        type="button"
+                        className={`chart-select-btn ${isSelected ? 'active-btn' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSelectOption(opt.id);
+                        }}
+                      >
+                        {isSelected ? (
+                          <>
+                            <Check size={13} />
+                            <span>Selected Recommendation</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Select This Option</span>
+                            <ChevronRight size={13} />
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
+
+        {/* Trade-Off Synthesis Banner */}
+        <div className="chart-synthesis-bar">
+          <div className="synthesis-item">
+            <span className="synthesis-pill pill-air">Fastest Transit</span>
+            <span className="synthesis-text">
+              <strong>Expedited Air Freight:</strong> Fastest SLA recovery (-5d) designed for critical stockouts.
+            </span>
+          </div>
+          <div className="synthesis-item">
+            <span className="synthesis-pill pill-ai">AI Recommended</span>
+            <span className="synthesis-text">
+              <strong>Secondary Regional Supplier:</strong> Optimal cost-to-days saved ratio with low disruption risk.
+            </span>
+          </div>
+          <div className="synthesis-item">
+            <span className="synthesis-pill pill-sla">Lowest Cost</span>
+            <span className="synthesis-text">
+              <strong>Adjust Milestone:</strong> Minimal surcharge strategy by negotiating client grace window.
+            </span>
+          </div>
+        </div>
+      </div>
+
       {/* 5. Live Selected Recommendation Confirmation Section */}
       {selectedOption && (
         <div className="selection-confirmation-panel" id="recommendation-confirmation-panel">
