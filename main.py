@@ -122,9 +122,11 @@ def get_recommendations(request: RecommendationRequest):
 
         # Step 2: Generate optimization recommendations
         optimization = generate_recommendations(
-            prediction["delay_risk"],
-            request.normal_shipping_cost
-        )
+    prediction["delay_risk"],
+    request.normal_shipping_cost,
+    request.expected_delivery_days,
+    request.days_in_transit
+)
 
         # Step 3: Return combined results
         return {
