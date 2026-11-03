@@ -197,155 +197,180 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
 
       {/* 3-Column Prescriptive Option Cards */}
       <div className="options-grid">
-        {options.map((opt) => {
-          const isChosen = selectedOptionId === opt.id;
-          const isRecommended = Boolean(opt.recommended);
-          const { themeClass, iconBoxClass, icon, tagClass, defaultTag } = getCardTheme(opt.id);
+        {(() => {
+          const minCost = Math.min(...options.map((o) => o.estimated_cost ?? 0));
+          const maxCost = Math.max(...options.map((o) => o.estimated_cost ?? 0));
+          const expectedSLA = shipment.expected_delivery_days || 14;
 
-          return (
-            <div
-              key={opt.id}
-              id={`option-card-${opt.id}`}
-              role="button"
-              tabIndex={0}
-              aria-pressed={isChosen}
-              className={`option-card ${themeClass} ${isChosen ? 'option-card-active' : ''} ${
-                isRecommended ? 'option-card-recommended' : ''
-              }`}
-              onClick={() => handleSelectOption(opt.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleSelectOption(opt.id);
-                }
-              }}
-            >
-              {/* Top Bar with Strategy Tag & AI Recommended Badge */}
-              <div className="option-card-top-bar">
-                <span className={`card-strategy-tag ${tagClass}`}>
-                  {opt.recommendation_tag || defaultTag}
-                </span>
+          return options.map((opt) => {
+            const isChosen = selectedOptionId === opt.id;
+            const isRecommended = Boolean(opt.recommended);
+            const { themeClass, iconBoxClass, icon, tagClass, defaultTag } = getCardTheme(opt.id);
 
-                {isRecommended && (
-                  <div className="ai-recommended-pill" title="Engineered by AI recommendation system">
-                    <Sparkles size={12} className="sparkle-anim" />
-                    <span>AI RECOMMENDED</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Card Header */}
-              <div className="option-card-header">
-                <div className={`option-icon-box ${iconBoxClass}`}>{icon}</div>
-                <div className="option-header-text">
-                  <h4 className="option-name">{opt.name}</h4>
-                  <span className="option-provider">{opt.provider}</span>
-                </div>
-                <div
-                  className={`selection-indicator ${isChosen ? 'indicator-selected' : ''}`}
-                  title={isChosen ? 'Currently Selected' : 'Click to select this recommendation'}
-                >
-                  {isChosen ? (
-                    <div className="indicator-check-circle">
-                      <Check size={14} className="text-white font-bold" />
-                    </div>
-                  ) : (
-                    <div className="indicator-empty-circle" />
-                  )}
-                </div>
-              </div>
-
-              {/* Narrative description */}
-              <p className="option-desc">{opt.description}</p>
-
-              {/* 4 Core Trade-off Metrics (2x2 Grid) */}
-              <div className="option-metrics-grid">
-                {/* 1. Estimated Additional Cost */}
-                <div className="metric-tile metric-cost">
-                  <div className="metric-tile-header">
-                    <DollarSign size={14} className="metric-tile-icon text-cyan" />
-                    <span className="metric-tile-label">Additional Cost</span>
-                  </div>
-                  <div className="metric-tile-value cost-value">
-                    +${opt.estimated_cost?.toLocaleString()}
-                  </div>
-                  <span className="metric-tile-sub">Estimated Surcharge</span>
-                </div>
-
-                {/* 2. Total Delivery Time */}
-                <div className="metric-tile metric-time">
-                  <div className="metric-tile-header">
-                    <Clock size={14} className="metric-tile-icon text-blue" />
-                    <span className="metric-tile-label">Total Delivery</span>
-                  </div>
-                  <div className="metric-tile-value time-value">
-                    {opt.new_delivery_days} <span className="unit-label">days</span>
-                  </div>
-                  <span className="metric-tile-sub">Revised Total ETA</span>
-                </div>
-
-                {/* 3. Days Saved */}
-                <div className="metric-tile metric-saved">
-                  <div className="metric-tile-header">
-                    <Zap size={14} className="metric-tile-icon text-green" />
-                    <span className="metric-tile-label">Days Saved</span>
-                  </div>
-                  <div className="metric-tile-value saved-value">
-                    {opt.transit_reduction_days > 0 ? (
-                      <span className="text-green font-bold">-{opt.transit_reduction_days} days</span>
-                    ) : (
-                      <span className="text-amber font-bold">0 days</span>
+            return (
+              <div
+                key={opt.id}
+                id={`option-card-${opt.id}`}
+                role="button"
+                tabIndex={0}
+                aria-pressed={isChosen}
+                className={`option-card ${themeClass} ${isChosen ? 'option-card-active' : ''} ${
+                  isRecommended ? 'option-card-recommended' : ''
+                }`}
+                onClick={() => handleSelectOption(opt.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleSelectOption(opt.id);
+                  }
+                }}
+              >
+                {/* Top Bar with Strategy Tag, Selected Badge & AI Recommended Badge */}
+                <div className="option-card-top-bar">
+                  <div className="card-top-tags">
+                    <span className={`card-strategy-tag ${tagClass}`}>
+                      {opt.recommendation_tag || defaultTag}
+                    </span>
+                    {isChosen && (
+                      <span className="active-selection-badge">
+                        <Check size={11} /> SELECTED
+                      </span>
                     )}
                   </div>
-                  <span className="metric-tile-sub">
-                    {opt.transit_reduction_days > 0 ? 'Transit acceleration' : 'SLA renegotiated'}
-                  </span>
+
+                  {isRecommended && (
+                    <div className="ai-recommended-pill" title="Engineered by AI recommendation system">
+                      <Sparkles size={12} className="sparkle-anim" />
+                      <span>AI RECOMMENDED</span>
+                    </div>
+                  )}
                 </div>
 
-                {/* 4. Risk Impact */}
-                <div className="metric-tile metric-risk">
-                  <div className="metric-tile-header">
-                    <ShieldCheck size={14} className="metric-tile-icon text-purple" />
-                    <span className="metric-tile-label">Risk Impact</span>
+                {/* Card Header */}
+                <div className="option-card-header">
+                  <div className={`option-icon-box ${iconBoxClass}`}>{icon}</div>
+                  <div className="option-header-text">
+                    <h4 className="option-name">{opt.name}</h4>
+                    <span className="option-provider">{opt.provider}</span>
                   </div>
-                  <div className="metric-tile-value risk-value">
-                    <span className="text-purple font-bold">
-                      {opt.risk_reduction?.match(/\d+%\s*to\s*\d+%/i)?.[0] || 'Risk Mitigated'}
+                  <div
+                    className={`selection-indicator ${isChosen ? 'indicator-selected' : ''}`}
+                    title={isChosen ? 'Currently Selected Recommendation' : 'Click to select this recommendation'}
+                  >
+                    {isChosen ? (
+                      <div className="indicator-check-circle">
+                        <Check size={14} className="text-white font-bold" />
+                      </div>
+                    ) : (
+                      <div className="indicator-empty-circle" />
+                    )}
+                  </div>
+                </div>
+
+                {/* Narrative description */}
+                <p className="option-desc" title={opt.description}>{opt.description}</p>
+
+                {/* 4 Core Trade-off Metrics (2x2 Grid) */}
+                <div className="option-metrics-grid">
+                  {/* 1. Estimated Additional Cost */}
+                  <div className="metric-tile metric-cost">
+                    <div className="metric-tile-header">
+                      <DollarSign size={14} className="metric-tile-icon text-cyan" />
+                      <span className="metric-tile-label">Additional Cost</span>
+                    </div>
+                    <div className="metric-tile-value cost-value">
+                      +${opt.estimated_cost?.toLocaleString()}
+                    </div>
+                    <span className="metric-comparison-chip chip-cost">
+                      {opt.estimated_cost === minCost
+                        ? 'Lowest Surcharge'
+                        : opt.estimated_cost === maxCost
+                        ? 'Expedited Rush'
+                        : 'Balanced Surcharge'}
                     </span>
                   </div>
-                  <span className="metric-tile-sub" title={opt.risk_reduction}>
-                    {opt.risk_reduction}
-                  </span>
+
+                  {/* 2. Total Delivery Time */}
+                  <div className="metric-tile metric-time">
+                    <div className="metric-tile-header">
+                      <Clock size={14} className="metric-tile-icon text-blue" />
+                      <span className="metric-tile-label">Total Delivery</span>
+                    </div>
+                    <div className="metric-tile-value time-value">
+                      {opt.new_delivery_days} <span className="unit-label">days</span>
+                    </div>
+                    <span className="metric-comparison-chip chip-time">
+                      {opt.new_delivery_days < expectedSLA
+                        ? `-${expectedSLA - opt.new_delivery_days}d vs SLA`
+                        : opt.new_delivery_days === expectedSLA
+                        ? 'Matches Target SLA'
+                        : `+${opt.new_delivery_days - expectedSLA}d milestone buffer`}
+                    </span>
+                  </div>
+
+                  {/* 3. Days Saved */}
+                  <div className="metric-tile metric-saved">
+                    <div className="metric-tile-header">
+                      <Zap size={14} className="metric-tile-icon text-green" />
+                      <span className="metric-tile-label">Days Saved</span>
+                    </div>
+                    <div className="metric-tile-value saved-value">
+                      {opt.transit_reduction_days > 0 ? (
+                        <span className="text-green font-bold">-{opt.transit_reduction_days} days</span>
+                      ) : (
+                        <span className="text-amber font-bold">0 days</span>
+                      )}
+                    </div>
+                    <span className="metric-comparison-chip chip-saved">
+                      {opt.transit_reduction_days > 0 ? 'Transit recovery' : 'Timeline renegotiated'}
+                    </span>
+                  </div>
+
+                  {/* 4. Risk Impact */}
+                  <div className="metric-tile metric-risk">
+                    <div className="metric-tile-header">
+                      <ShieldCheck size={14} className="metric-tile-icon text-purple" />
+                      <span className="metric-tile-label">Risk Impact</span>
+                    </div>
+                    <div className="metric-tile-value risk-value">
+                      <span className="text-purple font-bold">
+                        {opt.risk_reduction?.match(/\d+%\s*to\s*\d+%/i)?.[0] || 'Risk Mitigated'}
+                      </span>
+                    </div>
+                    <span className="metric-comparison-chip chip-risk" title={opt.risk_reduction}>
+                      {opt.recommendation_tag || 'SLA Protection'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Card Footer Selection Button */}
+                <div className="option-card-footer">
+                  <button
+                    id={`btn-select-option-${opt.id}`}
+                    type="button"
+                    className={`btn w-full option-select-btn ${
+                      isChosen ? 'btn-primary selected' : 'btn-secondary unselected'
+                    }`}
+                    onClick={(e) => handleCardButtonClick(e, opt)}
+                  >
+                    {isChosen ? (
+                      <>
+                        <Check size={16} />
+                        <span>Selected — Authorize Decision</span>
+                        <ArrowRight size={15} />
+                      </>
+                    ) : (
+                      <>
+                        <span>Select Recommendation</span>
+                        <ChevronRight size={16} />
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
-
-              {/* Card Footer Selection Button */}
-              <div className="option-card-footer">
-                <button
-                  id={`btn-select-option-${opt.id}`}
-                  type="button"
-                  className={`btn w-full option-select-btn ${
-                    isChosen ? 'btn-primary selected' : 'btn-secondary'
-                  }`}
-                  onClick={(e) => handleCardButtonClick(e, opt)}
-                >
-                  {isChosen ? (
-                    <>
-                      <Check size={15} />
-                      <span>Selected — Authorize Decision</span>
-                      <ArrowRight size={14} />
-                    </>
-                  ) : (
-                    <>
-                      <span>Select Recommendation</span>
-                      <ChevronRight size={15} />
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          );
-        })}
+            );
+          });
+        })()}
       </div>
 
       {/* Visual Cost vs Delivery Time Comparison Chart */}
