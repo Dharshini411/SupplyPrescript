@@ -8,6 +8,7 @@ Steps included so far:
   2. Show every column with its data type and an example value
   3. Count missing values per column
   4. Check for duplicate rows and repeated IDs
+  5. Find empty, constant and identical columns
 """
 
 from pathlib import Path
@@ -73,6 +74,40 @@ def show_duplicates(raw):
     print("A repeated Order Id is normal: one order can contain several items.")
 
 
+def show_column_issues(raw, missing_threshold=0.5):
+    """Find columns that add no information: empty, mostly missing, constant or identical."""
+    distinct = {col: raw[col].nunique(dropna=True) for col in raw.columns}
+    empty, mostly_missing, constant = [], [], []
+    for col in raw.columns:
+        share = raw[col].isna().mean()
+        if share == 1.0:
+            empty.append(col)
+        elif share >= missing_threshold:
+            mostly_missing.append(f"{col} ({share:.1%} missing)")
+        elif distinct[col] == 1:
+            value = raw[col].dropna().iloc[0]
+            value = value.item() if hasattr(value, "item") else value  # plain Python value
+            constant.append(f"{col} (always {value!r})")
+
+    identical = []
+    columns = list(raw.columns)
+    for i, a in enumerate(columns):
+        for b in columns[i + 1:]:
+            if distinct[a] == distinct[b] and raw[a].dtype == raw[b].dtype and raw[a].equals(raw[b]):
+                identical.append(f"{a} == {b}")
+
+    sections = [
+        ("Empty columns (100% missing)", empty),
+        (f"Mostly missing ({missing_threshold:.0%} or more)", mostly_missing),
+        ("Constant columns (one value only)", constant),
+        ("Identical column pairs", identical),
+    ]
+    for title, items in sections:
+        print(f"{title}:")
+        for item in items or ["(none)"]:
+            print(f"  - {item}")
+
+
 def main():
     raw = load_raw(DEFAULT_INPUT)
     print(f"Rows: {len(raw):,}   Columns: {raw.shape[1]}")
@@ -82,6 +117,8 @@ def main():
     show_missing(raw)
     print()
     show_duplicates(raw)
+    print()
+    show_column_issues(raw)
 
 
 if __name__ == "__main__":
