@@ -1,11 +1,12 @@
-// SupplyPrescript API Client
-// Connects to FastAPI backend (http://localhost:8000) with automatic offline fallback to local mock store.
+// SupplyPrescript API Integration Layer
+// Connects to FastAPI backend (default: http://localhost:8000)
+// Features safe field mapping and automatic fallback to verified DataCo sample dataset.
 
 import { initialShipments, initialDecisions, initialOutcomes } from './mockData';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
-// Local storage keys for persistent mock state
+// Local storage keys for persistent offline store
 const STORAGE_KEY_SHIPMENTS = 'supplyprescript_shipments';
 const STORAGE_KEY_DECISIONS = 'supplyprescript_decisions';
 const STORAGE_KEY_OUTCOMES = 'supplyprescript_outcomes';
@@ -31,48 +32,326 @@ function setLocalData(key, data) {
   }
 }
 
+/**
+ * Safely normalizes and enriches a shipment record from either:
+ * - Live FastAPI backend (which may return minimal or differently-keyed fields)
+ * - Local storage or fallback sample dataset
+ *
+ * Ensures all UI components receive guaranteed non-null, properly-typed properties.
+ */
+export function normalizeShipment(raw, index = 0, sampleFallbacks = initialShipments) {
+  if (!raw || typeof raw !== 'object') {
+    const fallback = sampleFallbacks[index % sampleFallbacks.length] || initialShipments[0];
+    return { ...fallback };
+  }
+
+  // 1. Resolve primary identifier
+  const rawId = raw.shipment_id ?? raw.id ?? raw.order_id;
+  const shipment_id = typeof rawId === 'number' ? rawId : parseInt(rawId, 10) || (101 + index);
+
+  // 2. Locate baseline sample record for descriptive enrichment if backend returns only telemetry
+  const sampleMatch =
+    sampleFallbacks.find((s) => s.shipment_id === shipment_id) ||
+    sampleFallbacks[index % sampleFallbacks.length] ||
+    null;
+
+  // 3. Resolve numerical transit telemetry
+  const days_in_transit = Math.max(
+    0,
+    Number(
+      raw.days_in_transit ??
+      raw.days_transit ??
+      raw.daysInTransit ??
+      raw['Days for shipping (real)'] ??
+      sampleMatch?.days_in_transit ??
+      0
+    )
+  );
+
+  const expected_delivery_days = Math.max(
+    1,
+    Number(
+      raw.expected_delivery_days ??
+      raw.expected_days ??
+      raw.expectedDeliveryDays ??
+      raw['Days for shipment (scheduled)'] ??
+      sampleMatch?.expected_delivery_days ??
+      14
+    )
+  );
+
+  const shipping_cost = Math.max(
+    0,
+    Number(
+      raw.shipping_cost ??
+      raw.cost ??
+      raw.shipping_fee ??
+      sampleMatch?.shipping_cost ??
+      3000
+    )
+  );
+
+  const order_value = Math.max(
+    0,
+    Number(
+      raw.order_value ??
+      raw.sales ??
+      raw.order_amount ??
+      raw.Sales ??
+      sampleMatch?.order_value ??
+      (shipping_cost ? shipping_cost * 12 : 25000)
+    )
+  );
+
+  // 4. Resolve delay risk level ("High", "Medium", "Low")
+  let delay_risk = 'Low';
+  if (raw.delay_risk) {
+    const r = String(raw.delay_risk).trim().toLowerCase();
+    if (r.includes('high') || r === '1' || r.includes('late') || r.includes('critical')) delay_risk = 'High';
+    else if (r.includes('med') || r.includes('warn') || r.includes('mod')) delay_risk = 'Medium';
+    else delay_risk = 'Low';
+  } else if (sampleMatch?.delay_risk) {
+    delay_risk = sampleMatch.delay_risk;
+  } else {
+    // Dynamic rule-based classification based on elapsed transit vs deadline
+    if (days_in_transit >= expected_delivery_days) delay_risk = 'High';
+    else if (days_in_transit >= expected_delivery_days * 0.75) delay_risk = 'Medium';
+    else delay_risk = 'Low';
+  }
+
+  // 5. Resolve delay probability percentage (0 - 100)
+  let delay_probability;
+  if (raw.delay_probability != null && !isNaN(raw.delay_probability)) {
+    const rawProb = Number(raw.delay_probability);
+    // Backend may return probability normalized to 0.0 - 1.0 or standard 0 - 100
+    delay_probability = rawProb <= 1 && rawProb > 0 ? Math.round(rawProb * 100) : Math.round(rawProb);
+  } else if (sampleMatch?.delay_probability != null) {
+    delay_probability = sampleMatch.delay_probability;
+  } else {
+    if (delay_risk === 'High') {
+      const overdue = Math.max(0, days_in_transit - expected_delivery_days);
+      delay_probability = Math.min(98, 85 + overdue * 4);
+    } else if (delay_risk === 'Medium') {
+      delay_probability = Math.min(84, Math.max(50, Math.round((days_in_transit / expected_delivery_days) * 85)));
+    } else {
+      delay_probability = Math.min(45, Math.max(5, Math.round((days_in_transit / expected_delivery_days) * 45)));
+    }
+  }
+
+  // 6. Resolve status badge
+  let status = raw.status || sampleMatch?.status;
+  if (!status) {
+    if (delay_risk === 'High') status = 'Late Delivery Risk';
+    else if (delay_risk === 'Medium') status = 'Approaching Deadline';
+    else status = 'On Schedule';
+  }
+
+  // 7. Resolve descriptive logistics fields safely
+  const product =
+    raw.product ||
+    raw.product_name ||
+    raw['Product Name'] ||
+    sampleMatch?.product ||
+    `Shipment #${shipment_id} Cargo`;
+
+  const order_id =
+    raw.order_id ||
+    raw['Order Id'] ||
+    sampleMatch?.order_id ||
+    `ORD-${shipment_id * 73}`;
+
+  const category =
+    raw.category ||
+    raw.product_category ||
+    sampleMatch?.category ||
+    'Standard Logistics';
+
+  const supplier =
+    raw.supplier ||
+    sampleMatch?.supplier ||
+    'Global Logistics Partner';
+
+  const origin =
+    raw.origin ||
+    sampleMatch?.origin ||
+    'Global Port Hub';
+
+  const destination =
+    raw.destination ||
+    sampleMatch?.destination ||
+    'Regional Distribution Hub';
+
+  const shipping_mode =
+    raw.shipping_mode ||
+    raw['Shipping Mode'] ||
+    sampleMatch?.shipping_mode ||
+    'Standard Class';
+
+  const customer_segment =
+    raw.customer_segment ||
+    raw['Customer Segment'] ||
+    sampleMatch?.customer_segment ||
+    'Enterprise OEM';
+
+  // 8. Resolve prescriptive trade-off options safely
+  let prescriptive_options = [];
+  if (Array.isArray(raw.prescriptive_options) && raw.prescriptive_options.length > 0) {
+    prescriptive_options = raw.prescriptive_options.map((opt, optIdx) => ({
+      id: opt.id || `option_${optIdx + 1}`,
+      name: opt.name || 'Mitigation Option',
+      provider: opt.provider || 'Operations Provider',
+      description: opt.description || 'Logistics intervention to protect delivery timeline.',
+      estimated_cost: Number(opt.estimated_cost ?? Math.round(shipping_cost * 0.4)),
+      transit_reduction_days: Number(opt.transit_reduction_days ?? 2),
+      new_delivery_days: Number(opt.new_delivery_days ?? Math.max(1, expected_delivery_days - 2)),
+      risk_reduction: opt.risk_reduction || 'Reduces delay risk',
+      recommendation_tag: opt.recommendation_tag || (opt.recommended ? 'AI Recommended' : 'Alternative Option'),
+      recommended: Boolean(opt.recommended)
+    }));
+  } else if (sampleMatch?.prescriptive_options && sampleMatch.prescriptive_options.length > 0) {
+    prescriptive_options = sampleMatch.prescriptive_options;
+  } else {
+    // Generate the 3 canonical prescriptive trade-off options scaled to this shipment
+    prescriptive_options = [
+      {
+        id: 'air_freight',
+        name: 'Expedited Air Freight',
+        provider: 'Apex Priority Air Cargo',
+        description: 'Reroute batch to express air corridor to bypass seaport bottlenecks.',
+        estimated_cost: Math.round(shipping_cost * 0.65),
+        transit_reduction_days: Math.max(2, Math.round(expected_delivery_days * 0.35)),
+        new_delivery_days: Math.max(1, expected_delivery_days - Math.round(expected_delivery_days * 0.35)),
+        risk_reduction: `Reduces delay risk from ${delay_probability}% to 8%`,
+        recommendation_tag: 'Fastest Recovery',
+        recommended: false
+      },
+      {
+        id: 'secondary_supplier',
+        name: 'Secondary Regional Supplier',
+        provider: 'Midwest Component Hub',
+        description: 'Source contingency inventory from regional buffer while standard shipment continues.',
+        estimated_cost: Math.round(shipping_cost * 0.35),
+        transit_reduction_days: Math.max(1, Math.round(expected_delivery_days * 0.2)),
+        new_delivery_days: Math.max(1, expected_delivery_days - Math.round(expected_delivery_days * 0.2)),
+        risk_reduction: `Reduces delay risk from ${delay_probability}% to 18%`,
+        recommendation_tag: 'Optimal Balance',
+        recommended: true
+      },
+      {
+        id: 'delay_launch',
+        name: 'Adjust Milestone / Client SLA',
+        provider: 'Customer Operations Team',
+        description: 'Formally extend client delivery window by agreed buffer with no freight surcharge.',
+        estimated_cost: 350,
+        transit_reduction_days: 0,
+        new_delivery_days: expected_delivery_days + 2,
+        risk_reduction: 'Eliminates SLA breach penalty, extends milestone',
+        recommendation_tag: 'Lowest Cost',
+        recommended: false
+      }
+    ];
+  }
+
+  return {
+    shipment_id,
+    order_id,
+    product,
+    category,
+    supplier,
+    origin,
+    destination,
+    shipping_mode,
+    expected_delivery_days,
+    days_in_transit,
+    shipping_cost,
+    order_value,
+    customer_segment,
+    delay_risk,
+    delay_probability,
+    status,
+    prescriptive_options
+  };
+}
+
 export const apiService = {
   // Check backend health
   async checkBackendHealth() {
     try {
-      const res = await fetch(`${API_BASE_URL}/health`, { method: 'GET', signal: AbortSignal.timeout(2000) });
+      const res = await fetch(`${API_BASE_URL}/health`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(2000)
+      });
       if (res.ok) {
-        const data = await res.json();
-        return { isOnline: true, data };
+        const data = await res.json().catch(() => ({ status: 'ok' }));
+        return { isOnline: true, data, url: API_BASE_URL };
       }
-      return { isOnline: false, error: `HTTP ${res.status}` };
+      return { isOnline: false, error: `HTTP ${res.status}`, url: API_BASE_URL };
     } catch (err) {
-      return { isOnline: false, error: err.message };
+      return { isOnline: false, error: err.message, url: API_BASE_URL };
     }
   },
 
-  // Fetch all shipments
+  // Fetch all shipments from backend GET /shipments with graceful fallback
   async getShipments() {
+    let fetchError = null;
+    let statusCode = null;
+
     try {
-      const res = await fetch(`${API_BASE_URL}/shipments`, { method: 'GET', signal: AbortSignal.timeout(2500) });
+      const res = await fetch(`${API_BASE_URL}/shipments`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(3000)
+      });
+
+      statusCode = res.status;
+
       if (res.ok) {
-        const data = await res.json();
-        // Enrich backend shipments if they have minimal attributes
-        const mockList = getLocalData(STORAGE_KEY_SHIPMENTS, initialShipments);
-        const merged = (data.shipments || []).map((backendItem) => {
-          const match = mockList.find((m) => m.shipment_id === backendItem.shipment_id);
-          return match ? { ...match, ...backendItem } : {
-            ...backendItem,
-            delay_risk: backendItem.days_in_transit >= backendItem.expected_delivery_days ? "High" : "Low",
-            status: "In Transit",
-            order_id: `ORD-${backendItem.shipment_id * 73}`,
-            origin: "Global Hub",
-            destination: "Regional Center",
-            prescriptive_options: mockList[0].prescriptive_options
+        const json = await res.json();
+        // Support array directly, { shipments: [...] }, { data: [...] }, or { items: [...] }
+        const rawList = Array.isArray(json)
+          ? json
+          : (json.shipments || json.data || json.items || []);
+
+        if (Array.isArray(rawList) && rawList.length > 0) {
+          const sampleList = getLocalData(STORAGE_KEY_SHIPMENTS, initialShipments);
+          const normalized = rawList.map((item, idx) =>
+            normalizeShipment(item, idx, sampleList)
+          );
+          // Persist latest verified backend data to local cache
+          setLocalData(STORAGE_KEY_SHIPMENTS, normalized);
+          return {
+            success: true,
+            source: 'backend',
+            data: normalized,
+            error: null,
+            statusCode
           };
-        });
-        return { source: 'backend', data: merged.length ? merged : mockList };
+        }
+      } else {
+        fetchError = `Backend returned HTTP ${res.status} (${res.statusText || 'Error'})`;
       }
-    } catch {
-      // Fallback
+    } catch (err) {
+      if (err.name === 'TimeoutError') {
+        fetchError = `Connection timed out (backend not responding at ${API_BASE_URL})`;
+      } else {
+        fetchError = err.message || 'Unable to reach FastAPI backend';
+      }
     }
-    const local = getLocalData(STORAGE_KEY_SHIPMENTS, initialShipments);
-    return { source: 'local', data: local };
+
+    // Seamless offline fallback to sample dataset
+    const fallbackList = getLocalData(STORAGE_KEY_SHIPMENTS, initialShipments);
+    const normalizedFallback = fallbackList.map((item, idx) =>
+      normalizeShipment(item, idx, initialShipments)
+    );
+
+    return {
+      success: false,
+      source: 'fallback',
+      data: normalizedFallback,
+      error: fetchError,
+      statusCode
+    };
   },
 
   // Predict delay risk
@@ -92,7 +371,7 @@ export const apiService = {
         return { source: 'backend', ...data };
       }
     } catch {
-      // Fallback
+      // Fallback to local rule engine
     }
 
     const expected = Number(expectedDeliveryDays);
@@ -108,7 +387,7 @@ export const apiService = {
     } else if (elapsed >= expected * 0.75) {
       risk = 'Medium';
       message = 'Shipment is approaching its delivery deadline';
-      probability = Math.round(50 + ((elapsed - expected * 0.75) / (expected * 0.25)) * 25);
+      probability = Math.round(50 + ((elapsed - expected * 0.75) / (expected * 0.25 || 1)) * 25);
     }
 
     return {
@@ -141,7 +420,7 @@ export const apiService = {
         return { success: true, source: 'backend', decision: data.decision };
       }
     } catch {
-      // Fallback
+      // Fallback to local storage persistence
     }
 
     // Local persistence fallback
@@ -164,7 +443,10 @@ export const apiService = {
   // Get decisions history
   async getDecisions() {
     try {
-      const res = await fetch(`${API_BASE_URL}/decisions`, { method: 'GET', signal: AbortSignal.timeout(2500) });
+      const res = await fetch(`${API_BASE_URL}/decisions`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(2500)
+      });
       if (res.ok) {
         const data = await res.json();
         return { source: 'backend', data: data.decisions || [] };
@@ -213,7 +495,10 @@ export const apiService = {
   // Get outcomes
   async getOutcomes() {
     try {
-      const res = await fetch(`${API_BASE_URL}/outcomes`, { method: 'GET', signal: AbortSignal.timeout(2500) });
+      const res = await fetch(`${API_BASE_URL}/outcomes`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(2500)
+      });
       if (res.ok) {
         const data = await res.json();
         return { source: 'backend', data: data.outcomes || [] };

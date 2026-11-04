@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar';
 import KPICards from './components/KPICards';
 import ShipmentTable from './components/ShipmentTable';
@@ -7,7 +7,7 @@ import DecisionModal from './components/DecisionModal';
 import DecisionHistory from './components/DecisionHistory';
 import DelayPredictorModal from './components/DelayPredictorModal';
 import { apiService } from './services/api';
-import { RefreshCw, Layers } from 'lucide-react';
+import { Layers } from 'lucide-react';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -17,14 +17,16 @@ export default function App() {
   const [selectedShipment, setSelectedShipment] = useState(null);
   const [backendStatus, setBackendStatus] = useState({ isOnline: false });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [dataSource, setDataSource] = useState('fallback');
 
   // Modals state
   const [isDecisionModalOpen, setIsDecisionModalOpen] = useState(false);
   const [decisionModalTarget, setDecisionModalTarget] = useState({ shipment: null, option: null });
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
 
-  // Initial data load
-  const loadData = async () => {
+  // Manual reload / retry handler triggered by user action
+  const handleReload = useCallback(async () => {
     setLoading(true);
     try {
       const [health, shipmentRes, decisionRes, outcomeRes] = await Promise.all([
@@ -35,24 +37,76 @@ export default function App() {
       ]);
 
       setBackendStatus(health);
-      setShipments(shipmentRes.data || []);
+      const list = shipmentRes.data || [];
+      setShipments(list);
+      setDataSource(shipmentRes.source || 'fallback');
+      setError(shipmentRes.error || null);
+
       setDecisions(decisionRes.data || []);
       setOutcomes(outcomeRes.data || []);
 
-      // Default select the first high-risk shipment if none selected
-      if (!selectedShipment && shipmentRes.data?.length > 0) {
-        const highRisk = shipmentRes.data.find(s => s.delay_risk === 'High');
-        setSelectedShipment(highRisk || shipmentRes.data[0]);
-      }
+      setSelectedShipment((prev) => {
+        if (prev && list.some((s) => s.shipment_id === prev.shipment_id)) {
+          return list.find((s) => s.shipment_id === prev.shipment_id);
+        }
+        const highRisk = list.find((s) => s.delay_risk === 'High');
+        return highRisk || list[0] || null;
+      });
     } catch (err) {
-      console.error('Error loading supply chain data:', err);
+      console.error('Error reloading supply chain data:', err);
+      setError(err.message || 'Failed to reload supply chain data');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
+  // Initial load on mount
   useEffect(() => {
-    loadData();
+    let active = true;
+
+    const initialFetch = async () => {
+      try {
+        const [health, shipmentRes, decisionRes, outcomeRes] = await Promise.all([
+          apiService.checkBackendHealth(),
+          apiService.getShipments(),
+          apiService.getDecisions(),
+          apiService.getOutcomes()
+        ]);
+
+        if (!active) return;
+
+        setBackendStatus(health);
+        const list = shipmentRes.data || [];
+        setShipments(list);
+        setDataSource(shipmentRes.source || 'fallback');
+        setError(shipmentRes.error || null);
+
+        setDecisions(decisionRes.data || []);
+        setOutcomes(outcomeRes.data || []);
+
+        setSelectedShipment((prev) => {
+          if (prev && list.some((s) => s.shipment_id === prev.shipment_id)) {
+            return list.find((s) => s.shipment_id === prev.shipment_id);
+          }
+          const highRisk = list.find((s) => s.delay_risk === 'High');
+          return highRisk || list[0] || null;
+        });
+      } catch (err) {
+        if (!active) return;
+        console.error('Error during initial data fetch:', err);
+        setError(err.message || 'Failed to load supply chain data');
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    };
+
+    initialFetch();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleSelectShipment = (shipment) => {
@@ -83,7 +137,7 @@ export default function App() {
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        backendStatus={backendStatus}
+        backendStatus={{ ...backendStatus, dataSource, loading }}
         onOpenSimulator={() => setIsSimulatorOpen(true)}
       />
 
@@ -99,6 +153,10 @@ export default function App() {
               shipments={shipments}
               onSelectShipment={handleSelectShipment}
               selectedShipmentId={selectedShipment?.shipment_id}
+              loading={loading}
+              error={error}
+              dataSource={dataSource}
+              onRetry={handleReload}
             />
             {selectedShipment && (
               <div className="mt-8">
@@ -128,9 +186,9 @@ export default function App() {
                     onClick={() => setSelectedShipment(s)}
                   >
                     <span className="chip-id">{s.order_id || `#${s.shipment_id}`}</span>
-                    <span className="chip-name">{s.product.split('(')[0]}</span>
-                    <span className={`chip-risk-badge ${s.delay_risk?.toLowerCase()}`}>
-                      {s.delay_risk}
+                    <span className="chip-name">{(s.product || 'Shipment Cargo').split('(')[0]}</span>
+                    <span className={`chip-risk-badge ${(s.delay_risk || 'low').toLowerCase()}`}>
+                      {s.delay_risk || 'Low'}
                     </span>
                   </button>
                 ))}
