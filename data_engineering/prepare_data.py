@@ -5,7 +5,10 @@ The raw file is only read; it is never changed.
 
 Steps included so far:
   1. Keep the needed columns and rename them to snake_case
+  2. Convert order and ship dates from text to real dates
 """
+
+import pandas as pd
 
 from inspect_data import DEFAULT_INPUT, load_raw
 
@@ -44,11 +47,24 @@ def select_columns(raw):
     return raw[list(RENAME)].rename(columns=RENAME)
 
 
+DATE_FORMAT = "%m/%d/%Y %H:%M"  # month first, e.g. 1/31/2018 22:56
+
+
+def parse_dates(items):
+    """Convert order and ship dates from text to datetime. Stops on any invalid date."""
+    items = items.copy()
+    items["order_date"] = pd.to_datetime(items["order_date"], format=DATE_FORMAT, errors="raise")
+    items["ship_date"] = pd.to_datetime(items["ship_date"], format=DATE_FORMAT, errors="raise")
+    return items
+
+
 def main():
     raw = load_raw(DEFAULT_INPUT)
     items = select_columns(raw)
+    items = parse_dates(items)
     print(f"Kept {items.shape[1]} of {raw.shape[1]} columns, {len(items):,} rows")
-    print("Columns: " + ", ".join(items.columns))
+    print(f"Order dates: {items['order_date'].min():%Y-%m-%d} to {items['order_date'].max():%Y-%m-%d}")
+    print(f"Ship dates:  {items['ship_date'].min():%Y-%m-%d} to {items['ship_date'].max():%Y-%m-%d}")
 
 
 if __name__ == "__main__":
