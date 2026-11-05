@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, CheckCircle, AlertCircle, DollarSign, ShieldCheck, Loader2 } from 'lucide-react';
 import { apiService } from '../services/api';
 
@@ -15,15 +15,16 @@ export default function DecisionModal({
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
 
-  // Synchronize state when target option or shipment changes
-  useEffect(() => {
-    if (option) {
-      setCost(option.estimated_cost || 0);
-      setNotes('');
-      setError(null);
-      setSuccessMessage(null);
-    }
-  }, [option, shipment?.shipment_id]);
+  const [prevTargetKey, setPrevTargetKey] = useState(null);
+  const currentTargetKey = option ? `${shipment?.shipment_id}_${option?.id}` : null;
+
+  if (currentTargetKey && currentTargetKey !== prevTargetKey) {
+    setPrevTargetKey(currentTargetKey);
+    setCost(option.estimated_cost || 0);
+    setNotes('');
+    setError(null);
+    setSuccessMessage(null);
+  }
 
   if (!isOpen || !shipment || !option) return null;
 

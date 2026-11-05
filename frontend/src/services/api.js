@@ -334,6 +334,8 @@ export const apiService = {
     } catch (err) {
       if (err.name === 'TimeoutError') {
         fetchError = `Connection timed out (backend not responding at ${API_BASE_URL})`;
+      } else if (err.message && (err.message.includes('Failed to fetch') || err.message.includes('NetworkError') || err.message.includes('Load failed'))) {
+        fetchError = `FastAPI server offline at ${API_BASE_URL} (Connection refused)`;
       } else {
         fetchError = err.message || 'Unable to reach FastAPI backend';
       }

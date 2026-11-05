@@ -144,7 +144,7 @@ export default function App() {
       {/* Main Content Area */}
       <main className="main-content">
         {/* KPI Summary Cards */}
-        <KPICards shipments={shipments} decisions={decisions} />
+        <KPICards shipments={shipments} decisions={decisions} loading={loading} />
 
         {/* Dynamic Views based on activeTab */}
         {activeTab === 'dashboard' && (

@@ -1,7 +1,10 @@
 import React from 'react';
-import { Activity, ShieldCheck, Cpu, Sliders, History, Radio } from 'lucide-react';
+import { Activity, ShieldCheck, Cpu, Sliders, History, Radio, RefreshCw } from 'lucide-react';
 
 export default function Navbar({ activeTab, setActiveTab, backendStatus, onOpenSimulator }) {
+  const isOnline = Boolean(backendStatus?.isOnline);
+  const isLoading = Boolean(backendStatus?.loading);
+
   return (
     <header className="navbar-container">
       <div className="navbar-inner">
@@ -63,11 +66,25 @@ export default function Navbar({ activeTab, setActiveTab, backendStatus, onOpenS
           </button>
 
           <div
-            className={`backend-pill ${backendStatus.isOnline ? 'online' : 'standalone'}`}
-            title={backendStatus.isOnline ? 'Connected to FastAPI backend (localhost:8000)' : 'Running with local supply-chain dataset'}
+            className={`backend-pill ${isOnline ? 'online' : 'standalone'}`}
+            title={
+              isOnline
+                ? 'Connected to FastAPI backend (http://localhost:8000)'
+                : 'Running with local verified DataCo supply-chain dataset'
+            }
           >
-            <Radio size={12} className={backendStatus.isOnline ? 'pulse' : ''} />
-            <span>{backendStatus.isOnline ? 'Backend Online' : 'Standalone Mode'}</span>
+            {isLoading ? (
+              <RefreshCw size={12} className="spin" />
+            ) : (
+              <Radio size={12} className={isOnline ? 'pulse' : ''} />
+            )}
+            <span>
+              {isLoading
+                ? 'Syncing...'
+                : isOnline
+                ? 'Backend Online'
+                : 'Standalone Mode'}
+            </span>
           </div>
         </div>
       </div>

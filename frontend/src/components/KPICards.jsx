@@ -12,9 +12,10 @@ import {
   Activity
 } from 'lucide-react';
 
-export default function KPICards({ shipments = [], decisions = [] }) {
+export default function KPICards({ shipments = [], decisions = [], loading = false }) {
   const [activeSegment, setActiveSegment] = useState(null);
 
+  const isInitialLoading = loading && shipments.length === 0;
   const totalShipments = shipments.length;
   const highRiskShipments = shipments.filter((s) => s.delay_risk === 'High');
   const mediumRiskShipments = shipments.filter((s) => s.delay_risk === 'Medium');
@@ -94,7 +95,9 @@ export default function KPICards({ shipments = [], decisions = [] }) {
           <div className="kpi-info">
             <span className="kpi-label">Active Shipments</span>
             <div className="kpi-value-row">
-              <span className="kpi-value">{totalShipments}</span>
+              <span className={`kpi-value ${isInitialLoading ? 'kpi-loading-shimmer' : ''}`}>
+                {isInitialLoading ? '—' : totalShipments}
+              </span>
               <span className="kpi-unit">orders</span>
             </div>
             {/* Meaningful Trend Indicator */}
@@ -117,7 +120,9 @@ export default function KPICards({ shipments = [], decisions = [] }) {
           <div className="kpi-info">
             <span className="kpi-label">High Delay Risk</span>
             <div className="kpi-value-row">
-              <span className="kpi-value text-rose">{highRiskCount}</span>
+              <span className={`kpi-value text-rose ${isInitialLoading ? 'kpi-loading-shimmer' : ''}`}>
+                {isInitialLoading ? '—' : highRiskCount}
+              </span>
               <span className="kpi-unit">critical</span>
             </div>
             {/* Meaningful Trend Indicator */}
@@ -140,7 +145,9 @@ export default function KPICards({ shipments = [], decisions = [] }) {
           <div className="kpi-info">
             <span className="kpi-label">Value at Delay Risk</span>
             <div className="kpi-value-row">
-              <span className="kpi-value text-amber">{formatCurrency(highRiskExposure)}</span>
+              <span className={`kpi-value text-amber ${isInitialLoading ? 'kpi-loading-shimmer' : ''}`}>
+                {isInitialLoading ? '—' : formatCurrency(highRiskExposure)}
+              </span>
             </div>
             {/* Meaningful Trend Indicator */}
             <div className="kpi-trend trend-amber" title={`${riskExposurePct}% of total financial exposure is concentrated in high-risk shipments`}>
@@ -162,7 +169,9 @@ export default function KPICards({ shipments = [], decisions = [] }) {
           <div className="kpi-info">
             <span className="kpi-label">Prescriptions Applied</span>
             <div className="kpi-value-row">
-              <span className="kpi-value text-purple">{decisionsCount}</span>
+              <span className={`kpi-value text-purple ${isInitialLoading ? 'kpi-loading-shimmer' : ''}`}>
+                {isInitialLoading ? '—' : decisionsCount}
+              </span>
               <span className="kpi-unit">authorized</span>
             </div>
             {/* Meaningful Trend Indicator */}
