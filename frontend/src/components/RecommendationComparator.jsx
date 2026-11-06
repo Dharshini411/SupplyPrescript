@@ -158,29 +158,29 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
                   : 'badge-risk-low'
               }`}
             >
-              {shipment.delay_risk} Delay Risk
+              {shipment.delay_risk || 'Low'} Delay Risk
             </span>
           </div>
-          <h2 className="banner-title">{shipment.product}</h2>
+          <h2 className="banner-title">{shipment.product || 'Shipment Goods'}</h2>
           <div className="banner-subtext">
-            <span>Order {shipment.order_id || `#${shipment.shipment_id}`}</span> •{' '}
-            <span>Supplier: {shipment.supplier}</span> •{' '}
-            <span>Route: {shipment.origin} → {shipment.destination}</span>
+            <span>Order {shipment.order_id || `#${shipment.shipment_id || '101'}`}</span> •{' '}
+            <span>Supplier: {shipment.supplier || 'Logistics Partner'}</span> •{' '}
+            <span>Route: {shipment.origin || 'Origin'} → {shipment.destination || 'Destination'}</span>
           </div>
         </div>
 
         <div className="banner-stats">
           <div className="banner-stat-box">
             <span className="stat-label">Elapsed Transit</span>
-            <span className="stat-val text-rose">{shipment.days_in_transit} days</span>
+            <span className="stat-val text-rose">{shipment.days_in_transit ?? 0} days</span>
           </div>
           <div className="banner-stat-box">
             <span className="stat-label">Expected SLA</span>
-            <span className="stat-val">{shipment.expected_delivery_days} days</span>
+            <span className="stat-val">{shipment.expected_delivery_days ?? 14} days</span>
           </div>
           <div className="banner-stat-box">
             <span className="stat-label">Baseline Shipping</span>
-            <span className="stat-val">${shipment.shipping_cost?.toLocaleString()}</span>
+            <span className="stat-val">${(shipment.shipping_cost ?? 3000).toLocaleString()}</span>
           </div>
         </div>
       </div>
@@ -623,9 +623,9 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
                   Mitigation Selected: <span className="highlight-action-name">{selectedOption.name}</span>
                 </h4>
                 <p className="confirmation-subtitle">
-                  Target Shipment: <span className="highlight-text">{shipment.product}</span> (Order{' '}
-                  <span className="highlight-text">{shipment.order_id || `#${shipment.shipment_id}`}</span>) • Destination:{' '}
-                  <span className="highlight-text">{shipment.destination}</span>
+                  Target Shipment: <span className="highlight-text">{shipment.product || 'Shipment Cargo'}</span> (Order{' '}
+                  <span className="highlight-text">{shipment.order_id || `#${shipment.shipment_id || '101'}`}</span>) • Destination:{' '}
+                  <span className="highlight-text">{shipment.destination || 'Destination'}</span>
                 </p>
               </div>
             </div>
@@ -667,7 +667,7 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
                 </span>
                 <span className="tile-stat-tag">Surcharge</span>
               </div>
-              <span className="tile-subtext">Baseline Shipping: ${shipment.shipping_cost?.toLocaleString()}</span>
+              <span className="tile-subtext">Baseline Shipping: ${(shipment.shipping_cost ?? 3000).toLocaleString()}</span>
             </div>
 
             {/* Total Delivery Time Tile */}
@@ -683,7 +683,7 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
                     : 'Buffered'}
                 </span>
               </div>
-              <span className="tile-subtext">Original SLA: {shipment.expected_delivery_days} days</span>
+              <span className="tile-subtext">Original SLA: {shipment.expected_delivery_days ?? 14} days</span>
             </div>
 
             {/* Days Saved Tile */}

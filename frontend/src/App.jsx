@@ -182,7 +182,7 @@ export default function App() {
                     key={s.shipment_id}
                     className={`selector-chip ${
                       selectedShipment?.shipment_id === s.shipment_id ? 'active' : ''
-                    } ${s.delay_risk === 'High' ? 'chip-danger' : ''}`}
+                    } ${String(s.delay_risk || '').toLowerCase() === 'high' ? 'chip-danger' : ''}`}
                     onClick={() => setSelectedShipment(s)}
                   >
                     <span className="chip-id">{s.order_id || `#${s.shipment_id}`}</span>

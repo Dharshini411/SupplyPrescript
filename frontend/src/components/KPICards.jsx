@@ -17,11 +17,12 @@ export default function KPICards({ shipments = [], decisions = [], loading = fal
 
   const isInitialLoading = loading && shipments.length === 0;
   const totalShipments = shipments.length;
-  const highRiskShipments = shipments.filter((s) => s.delay_risk === 'High');
-  const mediumRiskShipments = shipments.filter((s) => s.delay_risk === 'Medium');
-  const lowRiskShipments = shipments.filter(
-    (s) => s.delay_risk === 'Low' || (s.delay_risk !== 'High' && s.delay_risk !== 'Medium')
-  );
+  const highRiskShipments = shipments.filter((s) => String(s?.delay_risk || '').toLowerCase() === 'high');
+  const mediumRiskShipments = shipments.filter((s) => String(s?.delay_risk || '').toLowerCase() === 'medium');
+  const lowRiskShipments = shipments.filter((s) => {
+    const r = String(s?.delay_risk || '').toLowerCase();
+    return r === 'low' || (r !== 'high' && r !== 'medium');
+  });
 
   const highRiskCount = highRiskShipments.length;
   const mediumRiskCount = mediumRiskShipments.length;
@@ -31,24 +32,24 @@ export default function KPICards({ shipments = [], decisions = [], loading = fal
   const mediumRiskPct = totalShipments ? Math.round((mediumRiskCount / totalShipments) * 100) : 0;
   const lowRiskPct = totalShipments ? Math.max(0, 100 - highRiskPct - mediumRiskPct) : 0;
 
-  // Financial Exposure calculations
+  // Financial Exposure calculations with safe numerical parsing
   const totalExposure = shipments.reduce(
-    (acc, curr) => acc + (curr.order_value || (curr.shipping_cost ? curr.shipping_cost * 12 : 0)),
+    (acc, curr) => acc + (Number(curr?.order_value) || (Number(curr?.shipping_cost) ? Number(curr.shipping_cost) * 12 : 0)),
     0
   );
 
   const highRiskExposure = highRiskShipments.reduce(
-    (acc, curr) => acc + (curr.order_value || (curr.shipping_cost ? curr.shipping_cost * 12 : 0)),
+    (acc, curr) => acc + (Number(curr?.order_value) || (Number(curr?.shipping_cost) ? Number(curr.shipping_cost) * 12 : 0)),
     0
   );
 
   const mediumRiskExposure = mediumRiskShipments.reduce(
-    (acc, curr) => acc + (curr.order_value || (curr.shipping_cost ? curr.shipping_cost * 12 : 0)),
+    (acc, curr) => acc + (Number(curr?.order_value) || (Number(curr?.shipping_cost) ? Number(curr.shipping_cost) * 12 : 0)),
     0
   );
 
   const lowRiskExposure = lowRiskShipments.reduce(
-    (acc, curr) => acc + (curr.order_value || (curr.shipping_cost ? curr.shipping_cost * 12 : 0)),
+    (acc, curr) => acc + (Number(curr?.order_value) || (Number(curr?.shipping_cost) ? Number(curr.shipping_cost) * 12 : 0)),
     0
   );
 

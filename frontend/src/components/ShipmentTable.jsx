@@ -43,26 +43,26 @@ export default function ShipmentTable({
     const term = searchTerm.toLowerCase().trim();
     const matchesSearch =
       !term ||
-      (item.product && item.product.toLowerCase().includes(term)) ||
-      (item.order_id && item.order_id.toLowerCase().includes(term)) ||
-      (item.supplier && item.supplier.toLowerCase().includes(term)) ||
-      (item.destination && item.destination.toLowerCase().includes(term)) ||
-      (item.origin && item.origin.toLowerCase().includes(term)) ||
-      (item.shipping_mode && item.shipping_mode.toLowerCase().includes(term)) ||
-      (item.category && item.category.toLowerCase().includes(term)) ||
-      (item.status && item.status.toLowerCase().includes(term));
+      String(item.product || '').toLowerCase().includes(term) ||
+      String(item.order_id || '').toLowerCase().includes(term) ||
+      String(item.supplier || '').toLowerCase().includes(term) ||
+      String(item.destination || '').toLowerCase().includes(term) ||
+      String(item.origin || '').toLowerCase().includes(term) ||
+      String(item.shipping_mode || '').toLowerCase().includes(term) ||
+      String(item.category || '').toLowerCase().includes(term) ||
+      String(item.status || '').toLowerCase().includes(term);
 
     const matchesRisk =
-      riskFilter === 'ALL' || item.delay_risk?.toUpperCase() === riskFilter.toUpperCase();
+      riskFilter === 'ALL' || String(item.delay_risk || '').toUpperCase() === riskFilter.toUpperCase();
 
     return matchesSearch && matchesRisk;
   });
 
   const counts = {
     ALL: shipments.length,
-    HIGH: shipments.filter((s) => s.delay_risk?.toUpperCase() === 'HIGH').length,
-    MEDIUM: shipments.filter((s) => s.delay_risk?.toUpperCase() === 'MEDIUM').length,
-    LOW: shipments.filter((s) => s.delay_risk?.toUpperCase() === 'LOW').length
+    HIGH: shipments.filter((s) => String(s?.delay_risk || '').toUpperCase() === 'HIGH').length,
+    MEDIUM: shipments.filter((s) => String(s?.delay_risk || '').toUpperCase() === 'MEDIUM').length,
+    LOW: shipments.filter((s) => String(s?.delay_risk || '').toUpperCase() === 'LOW').length
   };
 
   const getCategoryIcon = (category) => {

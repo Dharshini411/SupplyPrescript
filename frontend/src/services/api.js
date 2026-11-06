@@ -2,9 +2,9 @@
 // Connects to FastAPI backend (default: http://localhost:8000)
 // Features safe field mapping and automatic fallback to verified DataCo sample dataset.
 
-import { initialShipments, initialDecisions, initialOutcomes } from './mockData';
+import { initialShipments, initialDecisions, initialOutcomes } from './mockData.js';
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+export const API_BASE_URL = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL) || 'http://localhost:8000';
 
 // Local storage keys for persistent offline store
 const STORAGE_KEY_SHIPMENTS = 'supplyprescript_shipments';
@@ -45,8 +45,8 @@ export function normalizeShipment(raw, index = 0, sampleFallbacks = initialShipm
     return { ...fallback };
   }
 
-  // 1. Resolve primary identifier
-  const rawId = raw.shipment_id ?? raw.id ?? raw.order_id;
+  // 1. Resolve primary identifier safely
+  const rawId = raw.shipment_id ?? raw.id ?? raw.order_id ?? raw.DeliveryId;
   const shipment_id = typeof rawId === 'number' ? rawId : parseInt(rawId, 10) || (101 + index);
 
   // 2. Locate baseline sample record for descriptive enrichment if backend returns only telemetry
@@ -55,63 +55,66 @@ export function normalizeShipment(raw, index = 0, sampleFallbacks = initialShipm
     sampleFallbacks[index % sampleFallbacks.length] ||
     null;
 
-  // 3. Resolve numerical transit telemetry
+  const parseNum = (val, fallback = 0) => {
+    if (val == null || val === '') return fallback;
+    const parsed = Number(val);
+    return isNaN(parsed) ? fallback : parsed;
+  };
+
+  // 3. Resolve numerical transit telemetry with safe type coercion
   const days_in_transit = Math.max(
     0,
-    Number(
+    parseNum(
       raw.days_in_transit ??
       raw.days_transit ??
       raw.daysInTransit ??
-      raw['Days for shipping (real)'] ??
-      sampleMatch?.days_in_transit ??
-      0
+      raw['Days for shipping (real)'],
+      sampleMatch?.days_in_transit ?? 0
     )
   );
 
   const expected_delivery_days = Math.max(
     1,
-    Number(
+    parseNum(
       raw.expected_delivery_days ??
       raw.expected_days ??
       raw.expectedDeliveryDays ??
-      raw['Days for shipment (scheduled)'] ??
-      sampleMatch?.expected_delivery_days ??
-      14
+      raw['Days for shipment (scheduled)'],
+      sampleMatch?.expected_delivery_days ?? 14
     )
   );
 
   const shipping_cost = Math.max(
     0,
-    Number(
+    parseNum(
       raw.shipping_cost ??
       raw.cost ??
       raw.shipping_fee ??
-      sampleMatch?.shipping_cost ??
-      3000
+      raw.shippingCost,
+      sampleMatch?.shipping_cost ?? 3000
     )
   );
 
   const order_value = Math.max(
     0,
-    Number(
+    parseNum(
       raw.order_value ??
       raw.sales ??
       raw.order_amount ??
       raw.Sales ??
-      sampleMatch?.order_value ??
-      (shipping_cost ? shipping_cost * 12 : 25000)
+      raw.orderValue,
+      sampleMatch?.order_value ?? (shipping_cost ? shipping_cost * 12 : 25000)
     )
   );
 
   // 4. Resolve delay risk level ("High", "Medium", "Low")
   let delay_risk = 'Low';
-  if (raw.delay_risk) {
-    const r = String(raw.delay_risk).trim().toLowerCase();
+  const rawRisk = raw.delay_risk ?? raw.risk ?? raw.risk_level ?? raw.delayRisk;
+  if (rawRisk != null) {
+    const r = String(rawRisk).trim().toLowerCase();
     if (r.includes('high') || r === '1' || r.includes('late') || r.includes('critical')) delay_risk = 'High';
     else if (r.includes('med') || r.includes('warn') || r.includes('mod')) delay_risk = 'Medium';
     else delay_risk = 'Low';
-  } else if (sampleMatch?.delay_risk) {
-    delay_risk = sampleMatch.delay_risk;
   } else {
     // Dynamic rule-based classification based on elapsed transit vs deadline
     if (days_in_transit >= expected_delivery_days) delay_risk = 'High';
@@ -121,10 +124,11 @@ export function normalizeShipment(raw, index = 0, sampleFallbacks = initialShipm
 
   // 5. Resolve delay probability percentage (0 - 100)
   let delay_probability;
-  if (raw.delay_probability != null && !isNaN(raw.delay_probability)) {
-    const rawProb = Number(raw.delay_probability);
+  const rawProb = raw.delay_probability ?? raw.probability ?? raw.delay_prob ?? raw.delayProbability ?? raw.risk_score;
+  if (rawProb != null && rawProb !== '' && !isNaN(Number(rawProb))) {
+    const numProb = Number(rawProb);
     // Backend may return probability normalized to 0.0 - 1.0 or standard 0 - 100
-    delay_probability = rawProb <= 1 && rawProb > 0 ? Math.round(rawProb * 100) : Math.round(rawProb);
+    delay_probability = numProb <= 1 && numProb > 0 ? Math.round(numProb * 100) : Math.round(numProb);
   } else if (sampleMatch?.delay_probability != null) {
     delay_probability = sampleMatch.delay_probability;
   } else {
@@ -139,57 +143,70 @@ export function normalizeShipment(raw, index = 0, sampleFallbacks = initialShipm
   }
 
   // 6. Resolve status badge
-  let status = raw.status || sampleMatch?.status;
+  let status = raw.status || raw.delivery_status || raw.status_text;
   if (!status) {
     if (delay_risk === 'High') status = 'Late Delivery Risk';
     else if (delay_risk === 'Medium') status = 'Approaching Deadline';
     else status = 'On Schedule';
   }
 
-  // 7. Resolve descriptive logistics fields safely
+  // 7. Resolve descriptive logistics fields safely with alias support
   const product =
     raw.product ||
     raw.product_name ||
     raw['Product Name'] ||
+    raw.productName ||
     sampleMatch?.product ||
     `Shipment #${shipment_id} Cargo`;
 
   const order_id =
     raw.order_id ||
     raw['Order Id'] ||
+    raw.orderId ||
     sampleMatch?.order_id ||
     `ORD-${shipment_id * 73}`;
 
   const category =
     raw.category ||
     raw.product_category ||
+    raw['Category Name'] ||
+    raw.category_name ||
     sampleMatch?.category ||
     'Standard Logistics';
 
   const supplier =
     raw.supplier ||
+    raw.supplier_name ||
+    raw['Supplier Name'] ||
+    raw.supplierName ||
     sampleMatch?.supplier ||
     'Global Logistics Partner';
 
   const origin =
     raw.origin ||
+    raw.origin_port ||
+    raw.origin_city ||
     sampleMatch?.origin ||
     'Global Port Hub';
 
   const destination =
     raw.destination ||
+    raw.destination_port ||
+    raw.destination_city ||
     sampleMatch?.destination ||
     'Regional Distribution Hub';
 
   const shipping_mode =
     raw.shipping_mode ||
     raw['Shipping Mode'] ||
+    raw.shippingMode ||
     sampleMatch?.shipping_mode ||
     'Standard Class';
 
   const customer_segment =
     raw.customer_segment ||
     raw['Customer Segment'] ||
+    raw.customerSegment ||
     sampleMatch?.customer_segment ||
     'Enterprise OEM';
 
@@ -308,10 +325,10 @@ export const apiService = {
 
       if (res.ok) {
         const json = await res.json();
-        // Support array directly, { shipments: [...] }, { data: [...] }, or { items: [...] }
+        // Support array directly, { shipments: [...] }, { data: [...] }, { data: { shipments: [...] } }, { items: [...] }, or { result: [...] }
         const rawList = Array.isArray(json)
           ? json
-          : (json.shipments || json.data || json.items || []);
+          : (json.shipments || json.data?.shipments || json.data || json.items || json.result || []);
 
         if (Array.isArray(rawList) && rawList.length > 0) {
           const sampleList = getLocalData(STORAGE_KEY_SHIPMENTS, initialShipments);
