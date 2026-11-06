@@ -6,6 +6,7 @@ The raw file is only read; it is never changed.
 Steps included so far:
   1. Keep the needed columns and rename them to snake_case
   2. Convert order and ship dates from text to real dates
+  3. Add delay_days and flag cancelled and fraud orders
 """
 
 import pandas as pd
@@ -58,13 +59,40 @@ def parse_dates(items):
     return items
 
 
+def add_delay_days(items):
+    """delay_days = real days - scheduled days (positive = late, negative = early)."""
+    items = items.copy()
+    items["delay_days"] = items["real_days"] - items["scheduled_days"]
+    return items
+
+
+def flag_cancelled_orders(items):
+    """Cancelled and suspected-fraud orders were never shipped; mark them with 1."""
+    items = items.copy()
+    items["is_cancelled_or_fraud"] = (items["delivery_status"] == "Shipping canceled").astype(int)
+    return items
+
+
 def main():
     raw = load_raw(DEFAULT_INPUT)
     items = select_columns(raw)
+    kept_columns = items.shape[1]
     items = parse_dates(items)
-    print(f"Kept {items.shape[1]} of {raw.shape[1]} columns, {len(items):,} rows")
+    items = add_delay_days(items)
+    items = flag_cancelled_orders(items)
+    print(f"Kept {kept_columns} of {raw.shape[1]} columns, {len(items):,} rows")
     print(f"Order dates: {items['order_date'].min():%Y-%m-%d} to {items['order_date'].max():%Y-%m-%d}")
     print(f"Ship dates:  {items['ship_date'].min():%Y-%m-%d} to {items['ship_date'].max():%Y-%m-%d}")
+
+    cancelled = items[items["is_cancelled_or_fraud"] == 1]
+    print(f"\nCancelled/fraud items: {len(cancelled):,} ({len(cancelled) / len(items):.1%})")
+    print(f"  of these, still showing delay_days > 0: {int((cancelled['delay_days'] > 0).sum()):,}"
+          "  (they never shipped)")
+
+    shipped = items[items["is_cancelled_or_fraud"] == 0]
+    print("\ndelay_days of shipped items (negative = early, positive = late):")
+    for days, count in shipped["delay_days"].value_counts().sort_index().items():
+        print(f"  {days:>3}: {count:>7,}")
 
 
 if __name__ == "__main__":
