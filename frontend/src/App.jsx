@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Navbar from './components/Navbar';
 import KPICards from './components/KPICards';
 import ShipmentTable from './components/ShipmentTable';
@@ -7,7 +7,7 @@ import DecisionModal from './components/DecisionModal';
 import DecisionHistory from './components/DecisionHistory';
 import DelayPredictorModal from './components/DelayPredictorModal';
 import { apiService } from './services/api';
-import { Layers } from 'lucide-react';
+import { Layers, RefreshCw } from 'lucide-react';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -19,15 +19,23 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [dataSource, setDataSource] = useState('fallback');
+  const [lastRefreshedAt, setLastRefreshedAt] = useState(() => new Date());
+
+  // Prevent duplicate concurrent requests when refresh button is clicked repeatedly
+  const isFetchingRef = useRef(false);
 
   // Modals state
   const [isDecisionModalOpen, setIsDecisionModalOpen] = useState(false);
   const [decisionModalTarget, setDecisionModalTarget] = useState({ shipment: null, option: null });
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
 
-  // Manual reload / retry handler triggered by user action
+  // Manual reload / refresh handler triggered by user action
   const handleReload = useCallback(async () => {
+    // Guard against duplicate requests if a fetch is already in flight
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
     setLoading(true);
+
     try {
       const [health, shipmentRes, decisionRes, outcomeRes] = await Promise.all([
         apiService.checkBackendHealth(),
@@ -41,6 +49,7 @@ export default function App() {
       setShipments(list);
       setDataSource(shipmentRes.source || 'fallback');
       setError(shipmentRes.error || null);
+      setLastRefreshedAt(new Date());
 
       setDecisions(decisionRes.data || []);
       setOutcomes(outcomeRes.data || []);
@@ -49,7 +58,7 @@ export default function App() {
         if (prev && list.some((s) => s.shipment_id === prev.shipment_id)) {
           return list.find((s) => s.shipment_id === prev.shipment_id);
         }
-        const highRisk = list.find((s) => s.delay_risk === 'High');
+        const highRisk = list.find((s) => String(s?.delay_risk || '').toLowerCase() === 'high');
         return highRisk || list[0] || null;
       });
     } catch (err) {
@@ -57,6 +66,7 @@ export default function App() {
       setError(err.message || 'Failed to reload supply chain data');
     } finally {
       setLoading(false);
+      isFetchingRef.current = false;
     }
   }, []);
 
@@ -65,6 +75,9 @@ export default function App() {
     let active = true;
 
     const initialFetch = async () => {
+      if (isFetchingRef.current) return;
+      isFetchingRef.current = true;
+
       try {
         const [health, shipmentRes, decisionRes, outcomeRes] = await Promise.all([
           apiService.checkBackendHealth(),
@@ -80,6 +93,7 @@ export default function App() {
         setShipments(list);
         setDataSource(shipmentRes.source || 'fallback');
         setError(shipmentRes.error || null);
+        setLastRefreshedAt(new Date());
 
         setDecisions(decisionRes.data || []);
         setOutcomes(outcomeRes.data || []);
@@ -88,7 +102,7 @@ export default function App() {
           if (prev && list.some((s) => s.shipment_id === prev.shipment_id)) {
             return list.find((s) => s.shipment_id === prev.shipment_id);
           }
-          const highRisk = list.find((s) => s.delay_risk === 'High');
+          const highRisk = list.find((s) => String(s?.delay_risk || '').toLowerCase() === 'high');
           return highRisk || list[0] || null;
         });
       } catch (err) {
@@ -98,6 +112,7 @@ export default function App() {
       } finally {
         if (active) {
           setLoading(false);
+          isFetchingRef.current = false;
         }
       }
     };
@@ -106,6 +121,7 @@ export default function App() {
 
     return () => {
       active = false;
+      isFetchingRef.current = false;
     };
   }, []);
 
@@ -143,6 +159,62 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="main-content">
+        {/* API Connection Status & Dashboard Data Refresh Bar */}
+        <div className="glass-panel dashboard-status-bar" id="api-connection-status-bar">
+          <div className="status-bar-left">
+            <div className={`connection-status-pill ${backendStatus.isOnline ? 'status-online' : 'status-standalone'}`}>
+              <span className={`status-indicator-dot ${backendStatus.isOnline ? 'dot-pulse-online' : 'dot-standalone'}`} />
+              <span className="status-indicator-text">
+                {loading
+                  ? 'Syncing with API...'
+                  : backendStatus.isOnline
+                  ? 'FastAPI Backend Online'
+                  : 'FastAPI Backend Offline'}
+              </span>
+            </div>
+
+            <div className="status-divider" />
+
+            <div className="data-source-info">
+              <span className="source-label">Active Source:</span>
+              <span className={`source-value ${dataSource === 'backend' ? 'text-cyan font-bold' : 'text-purple font-bold'}`}>
+                {dataSource === 'backend'
+                  ? 'Live API (GET /shipments)'
+                  : 'Offline Fallback (DataCo Sample Data)'}
+              </span>
+            </div>
+
+            {lastRefreshedAt && (
+              <>
+                <div className="status-divider hide-mobile" />
+                <span className="last-refreshed-time hide-mobile">
+                  Last updated: {lastRefreshedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="status-bar-right">
+            <button
+              id="btn-refresh-data-top"
+              type="button"
+              className={`btn btn-sm btn-refresh-data ${loading ? 'btn-loading' : ''} ${
+                dataSource === 'backend' ? 'btn-refresh-online' : 'btn-refresh-fallback'
+              }`}
+              onClick={handleReload}
+              disabled={loading}
+              title={
+                loading
+                  ? 'Refreshing shipment data...'
+                  : 'Reload shipment data from the backend API'
+              }
+            >
+              <RefreshCw size={14} className={loading ? 'spin' : ''} />
+              <span>{loading ? 'Refreshing...' : 'Refresh Data'}</span>
+            </button>
+          </div>
+        </div>
+
         {/* KPI Summary Cards */}
         <KPICards shipments={shipments} decisions={decisions} loading={loading} />
 
@@ -156,6 +228,7 @@ export default function App() {
               loading={loading}
               error={error}
               dataSource={dataSource}
+              lastRefreshedAt={lastRefreshedAt}
               onRetry={handleReload}
             />
             {selectedShipment && (

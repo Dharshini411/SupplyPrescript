@@ -33,6 +33,7 @@ export default function ShipmentTable({
   loading = false,
   error = null,
   dataSource = 'fallback',
+  lastRefreshedAt = null,
   onRetry
 }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -137,12 +138,22 @@ export default function ShipmentTable({
               {filtered.length} {filtered.length === 1 ? 'Shipment' : 'Shipments'}
             </span>
             {dataSource === 'backend' ? (
-              <span className="source-indicator source-backend" title="Synchronized with live FastAPI backend GET /shipments">
+              <span
+                className="source-indicator source-backend"
+                title={`Synchronized with live FastAPI backend GET /shipments${
+                  lastRefreshedAt ? ` (at ${lastRefreshedAt.toLocaleTimeString()})` : ''
+                }`}
+              >
                 <Radio size={11} className="pulse" />
                 <span>FastAPI Live</span>
               </span>
             ) : (
-              <span className="source-indicator source-fallback" title="Using verified offline sample dataset">
+              <span
+                className="source-indicator source-fallback"
+                title={`Using verified offline sample dataset${
+                  lastRefreshedAt ? ` (at ${lastRefreshedAt.toLocaleTimeString()})` : ''
+                }`}
+              >
                 <Database size={11} />
                 <span>Offline Dataset</span>
               </span>
@@ -199,10 +210,10 @@ export default function ShipmentTable({
             ))}
           </div>
 
-          {/* Live Sync / Re-check Connection button */}
+          {/* Refresh Data button */}
           {onRetry && (
             <button
-              id="btn-sync-shipments"
+              id="btn-refresh-data"
               type="button"
               className={`btn btn-sm btn-sync-action ${loading ? 'loading' : ''} ${
                 dataSource === 'backend' ? 'online' : 'standalone'
@@ -210,13 +221,15 @@ export default function ShipmentTable({
               onClick={onRetry}
               disabled={loading}
               title={
-                dataSource === 'backend'
-                  ? 'FastAPI backend is online. Click to reload live shipments.'
-                  : 'Backend is offline. Click to test and connect to GET /shipments.'
+                loading
+                  ? 'Refreshing shipment data...'
+                  : dataSource === 'backend'
+                  ? 'FastAPI backend is online. Click to refresh live shipments.'
+                  : 'Backend is offline. Click to refresh and retry connecting to GET /shipments.'
               }
             >
               <RefreshCw size={13} className={loading ? 'spin' : ''} />
-              <span>{loading ? 'Syncing...' : dataSource === 'backend' ? 'Sync Live' : 'Retry Backend'}</span>
+              <span>{loading ? 'Refreshing...' : 'Refresh Data'}</span>
             </button>
           )}
         </div>
@@ -224,7 +237,7 @@ export default function ShipmentTable({
 
       {/* Top Loading Progress Bar Indicator */}
       {loading && (
-        <div className="table-loading-bar-track" aria-hidden="true" title="Synchronizing shipments...">
+        <div className="table-loading-bar-track" aria-hidden="true" title="Refreshing shipment data...">
           <div className="table-loading-bar-fill" />
         </div>
       )}
@@ -237,13 +250,13 @@ export default function ShipmentTable({
           </div>
           <div className="notice-body">
             <div className="notice-header-line">
-              <span className="notice-title">FastAPI Backend Unavailable — Operating in Standalone Mode</span>
-              <span className="notice-badge">Verified Baseline Active</span>
+              <span className="notice-title">FastAPI Backend Unavailable — Operating with Fallback Sample Data</span>
+              <span className="notice-badge">Offline Fallback Active</span>
             </div>
             <p className="notice-text">
-              Could not establish connection to <code className="endpoint-code">http://localhost:8000/shipments</code> ({error}).
-              The dashboard is seamlessly operating with verified DataCo supply chain baseline data ({shipments.length} active shipments).
-              All risk predictions, prescriptive trade-offs, and decisions remain fully functional.
+              Could not establish connection to the backend API at <code className="endpoint-code">http://localhost:8000/shipments</code> ({error}).
+              The dashboard is seamlessly operating with verified DataCo fallback sample data ({shipments.length} active shipments).
+              All risk predictions, search, risk filters, prescriptive trade-offs, and decisions remain fully functional.
             </p>
           </div>
           {onRetry && (
@@ -253,10 +266,10 @@ export default function ShipmentTable({
               className="btn btn-xs btn-notice-retry"
               onClick={onRetry}
               disabled={loading}
-              title="Retry connecting to FastAPI backend (GET /shipments)"
+              title="Retry reloading shipment data from FastAPI backend (GET /shipments)"
             >
               <RotateCcw size={12} className={loading ? 'spin' : ''} />
-              <span>{loading ? 'Reconnecting...' : 'Retry Connection'}</span>
+              <span>{loading ? 'Refreshing...' : 'Refresh Data'}</span>
             </button>
           )}
         </div>
