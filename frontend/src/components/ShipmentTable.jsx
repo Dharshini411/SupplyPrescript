@@ -23,7 +23,12 @@ import {
   Check,
   RefreshCw,
   Radio,
-  Database
+  Database,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
 export default function ShipmentTable({
@@ -38,6 +43,36 @@ export default function ShipmentTable({
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [riskFilter, setRiskFilter] = useState('ALL');
+  const [sortField, setSortField] = useState('shipment_id');
+  const [sortDirection, setSortDirection] = useState('asc');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const handleSort = (field) => {
+    if (sortField === field) {
+      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection(field === 'delay_risk' ? 'desc' : 'asc');
+    }
+    setCurrentPage(1);
+  };
+
+  const handleSearchChange = (val) => {
+    setSearchTerm(val);
+    setCurrentPage(1);
+  };
+
+  const handleRiskFilterChange = (val) => {
+    setRiskFilter(val);
+    setCurrentPage(1);
+  };
+
+  const handleResetFilters = () => {
+    setSearchTerm('');
+    setRiskFilter('ALL');
+    setCurrentPage(1);
+  };
 
   const filtered = shipments.filter((item) => {
     if (!item) return false;
@@ -46,6 +81,7 @@ export default function ShipmentTable({
       !term ||
       String(item.product || '').toLowerCase().includes(term) ||
       String(item.order_id || '').toLowerCase().includes(term) ||
+      String(item.shipment_id || '').toLowerCase().includes(term) ||
       String(item.supplier || '').toLowerCase().includes(term) ||
       String(item.destination || '').toLowerCase().includes(term) ||
       String(item.origin || '').toLowerCase().includes(term) ||
@@ -58,6 +94,61 @@ export default function ShipmentTable({
 
     return matchesSearch && matchesRisk;
   });
+
+  const sorted = [...filtered].sort((a, b) => {
+    if (!sortField) return 0;
+    let res = 0;
+
+    switch (sortField) {
+      case 'shipment_id': {
+        const idA = a.shipment_id ?? a.order_id ?? '';
+        const idB = b.shipment_id ?? b.order_id ?? '';
+        const numA = typeof idA === 'number' ? idA : parseInt(String(idA).replace(/\D/g, ''), 10);
+        const numB = typeof idB === 'number' ? idB : parseInt(String(idB).replace(/\D/g, ''), 10);
+        if (!isNaN(numA) && !isNaN(numB) && numA !== numB) {
+          res = numA - numB;
+        } else {
+          res = String(idA).localeCompare(String(idB));
+        }
+        break;
+      }
+      case 'shipping_mode': {
+        const modeA = String(a.shipping_mode || '').trim();
+        const modeB = String(b.shipping_mode || '').trim();
+        res = modeA.localeCompare(modeB);
+        break;
+      }
+      case 'status': {
+        const statusA = String(a.status || '').trim();
+        const statusB = String(b.status || '').trim();
+        res = statusA.localeCompare(statusB);
+        break;
+      }
+      case 'delay_risk': {
+        const riskRank = { HIGH: 3, MEDIUM: 2, LOW: 1 };
+        const rankA = riskRank[String(a.delay_risk || '').toUpperCase()] || 0;
+        const rankB = riskRank[String(b.delay_risk || '').toUpperCase()] || 0;
+        if (rankA !== rankB) {
+          res = rankA - rankB;
+        } else {
+          const probA = Number(a.delay_probability) || 0;
+          const probB = Number(b.delay_probability) || 0;
+          res = probA - probB;
+        }
+        break;
+      }
+      default:
+        res = 0;
+    }
+
+    return sortDirection === 'asc' ? res : -res;
+  });
+
+  const totalItems = sorted.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const validCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIndex = (validCurrentPage - 1) * pageSize;
+  const paginatedShipments = sorted.slice(startIndex, startIndex + pageSize);
 
   const counts = {
     ALL: shipments.length,
@@ -173,7 +264,7 @@ export default function ShipmentTable({
               type="text"
               placeholder="Search product, order, supplier, route..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               className="search-input"
               aria-label="Search shipments"
             />
@@ -181,7 +272,7 @@ export default function ShipmentTable({
               <button
                 type="button"
                 className="search-clear-btn"
-                onClick={() => setSearchTerm('')}
+                onClick={() => handleSearchChange('')}
                 title="Clear search"
                 aria-label="Clear search input"
               >
@@ -202,7 +293,7 @@ export default function ShipmentTable({
                 key={key}
                 id={`filter-${key.toLowerCase()}`}
                 className={`risk-pill-btn ${riskFilter === key ? 'active' : ''} ${key.toLowerCase()}`}
-                onClick={() => setRiskFilter(key)}
+                onClick={() => handleRiskFilterChange(key)}
               >
                 <span>{label}</span>
                 <span className="filter-count">{count}</span>
@@ -232,6 +323,99 @@ export default function ShipmentTable({
               <span>{loading ? 'Refreshing...' : 'Refresh Data'}</span>
             </button>
           )}
+        </div>
+      </div>
+
+      {/* Shipment Sorting Controls Bar */}
+      <div className="table-sort-bar" id="table-sort-controls">
+        <div className="sort-bar-left">
+          <div className="sort-label">
+            <ArrowUpDown size={14} className="text-cyan" />
+            <span>Sort By:</span>
+          </div>
+          <div className="sort-pills">
+            <button
+              id="sort-btn-shipment_id"
+              type="button"
+              className={`sort-pill ${sortField === 'shipment_id' ? 'active' : ''}`}
+              onClick={() => handleSort('shipment_id')}
+              title={`Sort by Shipment ID (${sortField === 'shipment_id' ? (sortDirection === 'asc' ? 'Ascending' : 'Descending') : 'Click to sort'})`}
+            >
+              <span>Shipment ID</span>
+              {sortField === 'shipment_id' ? (
+                sortDirection === 'asc' ? <ArrowUp size={12} className="sort-icon-active" /> : <ArrowDown size={12} className="sort-icon-active" />
+              ) : (
+                <ArrowUpDown size={11} className="sort-icon-muted" />
+              )}
+            </button>
+            <button
+              id="sort-btn-shipping_mode"
+              type="button"
+              className={`sort-pill ${sortField === 'shipping_mode' ? 'active' : ''}`}
+              onClick={() => handleSort('shipping_mode')}
+              title={`Sort by Shipping Mode (${sortField === 'shipping_mode' ? (sortDirection === 'asc' ? 'Ascending' : 'Descending') : 'Click to sort'})`}
+            >
+              <span>Shipping Mode</span>
+              {sortField === 'shipping_mode' ? (
+                sortDirection === 'asc' ? <ArrowUp size={12} className="sort-icon-active" /> : <ArrowDown size={12} className="sort-icon-active" />
+              ) : (
+                <ArrowUpDown size={11} className="sort-icon-muted" />
+              )}
+            </button>
+            <button
+              id="sort-btn-status"
+              type="button"
+              className={`sort-pill ${sortField === 'status' ? 'active' : ''}`}
+              onClick={() => handleSort('status')}
+              title={`Sort by Delivery Status (${sortField === 'status' ? (sortDirection === 'asc' ? 'Ascending' : 'Descending') : 'Click to sort'})`}
+            >
+              <span>Delivery Status</span>
+              {sortField === 'status' ? (
+                sortDirection === 'asc' ? <ArrowUp size={12} className="sort-icon-active" /> : <ArrowDown size={12} className="sort-icon-active" />
+              ) : (
+                <ArrowUpDown size={11} className="sort-icon-muted" />
+              )}
+            </button>
+            <button
+              id="sort-btn-delay_risk"
+              type="button"
+              className={`sort-pill ${sortField === 'delay_risk' ? 'active' : ''}`}
+              onClick={() => handleSort('delay_risk')}
+              title={`Sort by Delay Risk severity (${sortField === 'delay_risk' ? (sortDirection === 'asc' ? 'Low to High' : 'High to Low') : 'Click to sort'})`}
+            >
+              <span>Delay Risk</span>
+              {sortField === 'delay_risk' ? (
+                sortDirection === 'asc' ? <ArrowUp size={12} className="sort-icon-active" /> : <ArrowDown size={12} className="sort-icon-active" />
+              ) : (
+                <ArrowUpDown size={11} className="sort-icon-muted" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div className="sort-bar-right">
+          <button
+            id="btn-toggle-sort-direction"
+            type="button"
+            className="btn-sort-dir-toggle"
+            onClick={() => {
+              setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+              setCurrentPage(1);
+            }}
+            title={`Current order: ${sortDirection === 'asc' ? 'Ascending' : 'Descending'}. Click to toggle.`}
+          >
+            {sortDirection === 'asc' ? (
+              <>
+                <ArrowUp size={13} className="text-cyan" />
+                <span>Ascending (A–Z / Low–High)</span>
+              </>
+            ) : (
+              <>
+                <ArrowDown size={13} className="text-rose" />
+                <span>Descending (Z–A / High–Low)</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
@@ -280,11 +464,62 @@ export default function ShipmentTable({
         <table className="custom-table" id="shipments-data-table">
           <thead>
             <tr>
-              <th style={{ width: '25%' }}>Shipment & Product</th>
+              <th
+                style={{ width: '25%' }}
+                className={`sortable-th ${sortField === 'shipment_id' ? 'active' : ''}`}
+                onClick={() => handleSort('shipment_id')}
+                title="Click to sort by Shipment ID"
+                aria-sort={sortField === 'shipment_id' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
+              >
+                <div className="th-flex">
+                  <span>Shipment & Product</span>
+                  <span className="th-sort-icon">
+                    {sortField === 'shipment_id' ? (
+                      sortDirection === 'asc' ? <ArrowUp size={12} className="text-cyan" /> : <ArrowDown size={12} className="text-cyan" />
+                    ) : (
+                      <ArrowUpDown size={11} className="sort-icon-muted" />
+                    )}
+                  </span>
+                </div>
+              </th>
               <th style={{ width: '22%' }}>Route & Supplier</th>
               <th style={{ width: '18%' }}>Transit Progress</th>
-              <th style={{ width: '13%' }}>Delay Risk</th>
-              <th style={{ width: '12%' }}>Status</th>
+              <th
+                style={{ width: '13%' }}
+                className={`sortable-th ${sortField === 'delay_risk' ? 'active' : ''}`}
+                onClick={() => handleSort('delay_risk')}
+                title="Click to sort by Delay Risk severity"
+                aria-sort={sortField === 'delay_risk' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
+              >
+                <div className="th-flex">
+                  <span>Delay Risk</span>
+                  <span className="th-sort-icon">
+                    {sortField === 'delay_risk' ? (
+                      sortDirection === 'asc' ? <ArrowUp size={12} className="text-rose" /> : <ArrowDown size={12} className="text-rose" />
+                    ) : (
+                      <ArrowUpDown size={11} className="sort-icon-muted" />
+                    )}
+                  </span>
+                </div>
+              </th>
+              <th
+                style={{ width: '12%' }}
+                className={`sortable-th ${sortField === 'status' || sortField === 'shipping_mode' ? 'active' : ''}`}
+                onClick={() => handleSort(sortField === 'status' ? 'shipping_mode' : 'status')}
+                title={`Click to sort by ${sortField === 'status' ? 'Shipping Mode' : 'Delivery Status'}`}
+                aria-sort={sortField === 'status' || sortField === 'shipping_mode' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
+              >
+                <div className="th-flex">
+                  <span>{sortField === 'shipping_mode' ? 'Mode / Status' : 'Status & Mode'}</span>
+                  <span className="th-sort-icon">
+                    {sortField === 'status' || sortField === 'shipping_mode' ? (
+                      sortDirection === 'asc' ? <ArrowUp size={12} className="text-cyan" /> : <ArrowDown size={12} className="text-cyan" />
+                    ) : (
+                      <ArrowUpDown size={11} className="sort-icon-muted" />
+                    )}
+                  </span>
+                </div>
+              </th>
               <th style={{ width: '10%' }} className="text-right">
                 Prescriptive Action
               </th>
@@ -370,17 +605,23 @@ export default function ShipmentTable({
               <tr>
                 <td colSpan="6" className="empty-state-cell">
                   <div className="table-empty-state">
-                    <Filter size={28} className="empty-icon" />
+                    <Filter size={32} className="empty-icon text-cyan" />
                     <p className="empty-title">No matching shipments found</p>
                     <p className="empty-desc">
-                      No shipments matched your search criteria or selected risk filter.
+                      No shipments matched your search criteria
+                      {searchTerm && <span className="empty-filter-tag"> "{searchTerm}"</span>}
+                      {riskFilter !== 'ALL' && (
+                        <span>
+                          {' '}with risk level <span className="empty-filter-tag">{riskFilter}</span>
+                        </span>
+                      )}
+                      . Try adjusting your query or reset the filters.
                     </p>
                     <button
+                      id="btn-empty-reset-filters"
+                      type="button"
                       className="btn btn-outline-cyan btn-sm empty-reset-btn"
-                      onClick={() => {
-                        setSearchTerm('');
-                        setRiskFilter('ALL');
-                      }}
+                      onClick={handleResetFilters}
                     >
                       <RotateCcw size={13} />
                       <span>Reset Filters</span>
@@ -389,7 +630,7 @@ export default function ShipmentTable({
                 </td>
               </tr>
             ) : (
-              filtered.map((s, idx) => {
+              paginatedShipments.map((s, idx) => {
                 const sId = s.shipment_id ?? idx + 101;
                 const isSelected = selectedShipmentId === sId;
                 const daysInTransit = Math.max(0, Number(s.days_in_transit) || 0);
@@ -635,6 +876,88 @@ export default function ShipmentTable({
           </tbody>
         </table>
       </div>
+
+      {/* Table Pagination Controls */}
+      {!loading && shipments.length > 0 && filtered.length > 0 && (
+        <div className="table-pagination-footer" id="table-pagination-controls">
+          <div className="pagination-summary">
+            <span className="pagination-range-text">
+              Showing <strong className="text-cyan">{totalItems > 0 ? startIndex + 1 : 0}–{Math.min(startIndex + pageSize, totalItems)}</strong> of{' '}
+              <strong>{totalItems}</strong> shipments
+            </span>
+            <span className="pagination-page-badge" id="pagination-page-info">
+              Page <strong className="text-cyan">{validCurrentPage}</strong> of <strong>{totalPages}</strong>
+            </span>
+          </div>
+
+          <div className="pagination-actions">
+            <div className="page-size-selector">
+              <label htmlFor="select-page-size" className="page-size-label">
+                Show:
+              </label>
+              <select
+                id="select-page-size"
+                className="page-size-select"
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                aria-label="Shipments per page"
+              >
+                <option value={5}>5 / page</option>
+                <option value={10}>10 / page</option>
+                <option value={20}>20 / page</option>
+                <option value={50}>50 / page</option>
+              </select>
+            </div>
+
+            <div className="pagination-nav-group">
+              <button
+                id="btn-pagination-prev"
+                type="button"
+                className="pagination-btn pagination-prev-btn"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={validCurrentPage <= 1 || totalItems === 0}
+                title="Go to previous page"
+                aria-label="Previous page"
+              >
+                <ChevronLeft size={15} />
+                <span>Previous</span>
+              </button>
+
+              <div className="pagination-pages-list">
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                  <button
+                    key={pageNum}
+                    id={`btn-page-${pageNum}`}
+                    type="button"
+                    className={`pagination-number-btn ${pageNum === validCurrentPage ? 'active' : ''}`}
+                    onClick={() => setCurrentPage(pageNum)}
+                    aria-label={`Page ${pageNum}`}
+                    aria-current={pageNum === validCurrentPage ? 'page' : undefined}
+                  >
+                    {pageNum}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                id="btn-pagination-next"
+                type="button"
+                className="pagination-btn pagination-next-btn"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={validCurrentPage >= totalPages || totalItems === 0}
+                title="Go to next page"
+                aria-label="Next page"
+              >
+                <span>Next</span>
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
