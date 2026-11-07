@@ -1,3 +1,4 @@
+
 def generate_recommendations(
     delay_risk: str,
     normal_shipping_cost: float,
@@ -5,8 +6,8 @@ def generate_recommendations(
     days_in_transit: int
 ):
     """
-    Rule-based shipment recommendations using delay risk,
-    shipping cost, and estimated remaining delivery time.
+    Rule-based recommendations.
+    Delivery-time reductions are temporary illustrative assumptions.
     """
 
     if normal_shipping_cost < 0:
@@ -24,56 +25,65 @@ def generate_recommendations(
         raise ValueError("Delay risk must be Low, Medium, or High")
 
     remaining_days = max(expected_delivery_days - days_in_transit, 0)
+    current_delay_days = max(days_in_transit - expected_delivery_days, 0)
 
     if risk == "low":
         return {
             "delay_risk": "Low",
             "message": "Shipment is within its expected timeline. Continue monitoring.",
             "estimated_remaining_days": remaining_days,
+            "current_delay_days": current_delay_days,
             "total_recommendations": 0,
             "recommendations": []
         }
 
     recommendations = []
 
-    # Secondary supplier
-    supplier_days_saved = min(3, remaining_days)
+    # Temporary illustrative assumptions
+    alternatives = [
+        {
+            "option": "secondary_supplier",
+            "cost_multiplier": 1.5,
+            "time_reduction": 3,
+            "description": "Arrange supply from a secondary supplier"
+        },
+        {
+            "option": "delay_launch",
+            "cost_multiplier": 0,
+            "time_reduction": 0,
+            "description": "Delay the product launch to accommodate shipment"
+        }
+    ]
 
-    recommendations.append({
-        "option": "secondary_supplier",
-        "estimated_cost": round(normal_shipping_cost * 1.5, 2),
-        "estimated_days_saved": supplier_days_saved,
-        "estimated_remaining_days": remaining_days - supplier_days_saved,
-        "description": "Arrange supply from a secondary supplier"
-    })
-
-    # Delay launch
-    recommendations.append({
-        "option": "delay_launch",
-        "estimated_cost": 0,
-        "estimated_days_saved": 0,
-        "estimated_remaining_days": remaining_days,
-        "description": "Delay the product launch to accommodate shipment"
-    })
-
-    # Air freight for high-risk shipments
     if risk == "high":
-        air_freight_days_saved = min(5, remaining_days)
+        alternatives.append({
+            "option": "air_freight",
+            "cost_multiplier": 2.5,
+            "time_reduction": 5,
+            "description": "Use air freight to speed up delivery"
+        })
+
+    for alternative in alternatives:
+        reduction = alternative["time_reduction"]
 
         recommendations.append({
-            "option": "air_freight",
-            "estimated_cost": round(normal_shipping_cost * 2.5, 2),
-            "estimated_days_saved": air_freight_days_saved,
-            "estimated_remaining_days": remaining_days - air_freight_days_saved,
-            "description": "Use air freight to speed up delivery"
+            "option": alternative["option"],
+            "estimated_cost": round(
+                normal_shipping_cost * alternative["cost_multiplier"], 2
+            ),
+            "estimated_transit_time_reduction_days": reduction,
+            "projected_remaining_days": max(remaining_days - reduction, 0),
+            "projected_delay_days": max(current_delay_days - reduction, 0),
+            "description": alternative["description"]
         })
 
     recommendations.sort(key=lambda item: item["estimated_cost"])
 
     return {
         "delay_risk": risk.capitalize(),
-        "message": "Recovery options generated using rule-based cost and delivery estimates.",
+        "message": "Recommendations use temporary rule-based cost and time assumptions.",
         "estimated_remaining_days": remaining_days,
+        "current_delay_days": current_delay_days,
         "total_recommendations": len(recommendations),
         "recommendations": recommendations
     }
