@@ -7,6 +7,7 @@ Steps included so far:
   1. Keep the needed columns and rename them to snake_case
   2. Convert order and ship dates from text to real dates
   3. Add delay_days and flag cancelled and fraud orders
+  4. Combine order items into one row per order
 """
 
 import pandas as pd
@@ -73,26 +74,56 @@ def flag_cancelled_orders(items):
     return items
 
 
+# These columns must be identical for every item inside one order (checked when running)
+ORDER_LEVEL = [
+    "order_date", "ship_date", "customer_id", "customer_segment", "market",
+    "order_region", "order_country", "order_state", "order_city",
+    "shipping_mode", "scheduled_days", "real_days", "delay_days", "delivery_status",
+    "late_delivery", "order_status", "is_cancelled_or_fraud",
+]
+
+
+def build_orders(items):
+    """Combine order items into one row per order (one order = one shipment)."""
+    for col in ORDER_LEVEL:
+        varying = int((items.groupby("order_id")[col].nunique() > 1).sum())
+        if varying:
+            raise ValueError(f"{col} changes inside one order ({varying} orders) - cannot combine items")
+
+    agg = {col: (col, "first") for col in ORDER_LEVEL}
+    agg.update(
+        n_items=("order_item_id", "count"),
+        total_quantity=("quantity", "sum"),
+        total_sales=("sales", "sum"),
+        total_discount=("discount", "sum"),
+        total_order_value=("item_total", "sum"),
+        total_profit=("profit", "sum"),
+    )
+    orders = items.groupby("order_id", sort=True).agg(**agg).reset_index()
+    for col in ["total_sales", "total_discount", "total_order_value", "total_profit"]:
+        orders[col] = orders[col].round(2)
+    return orders
+
+
 def main():
     raw = load_raw(DEFAULT_INPUT)
     items = select_columns(raw)
     kept_columns = items.shape[1]
-    items = parse_dates(items)
-    items = add_delay_days(items)
-    items = flag_cancelled_orders(items)
-    print(f"Kept {kept_columns} of {raw.shape[1]} columns, {len(items):,} rows")
-    print(f"Order dates: {items['order_date'].min():%Y-%m-%d} to {items['order_date'].max():%Y-%m-%d}")
-    print(f"Ship dates:  {items['ship_date'].min():%Y-%m-%d} to {items['ship_date'].max():%Y-%m-%d}")
+    items = flag_cancelled_orders(add_delay_days(parse_dates(items)))
+    orders = build_orders(items)
 
-    cancelled = items[items["is_cancelled_or_fraud"] == 1]
-    print(f"\nCancelled/fraud items: {len(cancelled):,} ({len(cancelled) / len(items):.1%})")
-    print(f"  of these, still showing delay_days > 0: {int((cancelled['delay_days'] > 0).sum()):,}"
-          "  (they never shipped)")
+    shipped = orders[orders["is_cancelled_or_fraud"] == 0]
+    print(f"Kept {kept_columns} of {raw.shape[1]} columns, {len(items):,} item rows")
+    print(f"Orders (one row per order): {len(orders):,}")
+    print(f"  shipped:          {len(shipped):,}")
+    print(f"  cancelled/fraud:  {len(orders) - len(shipped):,}")
+    late = int(shipped["late_delivery"].sum())
+    print(f"  late (of shipped): {late:,} ({late / len(shipped):.1%})")
 
-    shipped = items[items["is_cancelled_or_fraud"] == 0]
-    print("\ndelay_days of shipped items (negative = early, positive = late):")
-    for days, count in shipped["delay_days"].value_counts().sort_index().items():
-        print(f"  {days:>3}: {count:>7,}")
+    print("\nFirst 3 orders:")
+    preview = ["order_id", "order_date", "shipping_mode", "scheduled_days", "real_days",
+               "late_delivery", "n_items", "total_sales"]
+    print(orders[preview].head(3).to_string(index=False))
 
 
 if __name__ == "__main__":
