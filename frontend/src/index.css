@@ -1053,14 +1053,32 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--accent-cyan);
 }
 
-.search-clear-btn {
+.search-actions-inline {
   position: absolute;
-  right: 0.65rem;
+  right: 0.55rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.search-match-count {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #38bdf8;
+  background: rgba(6, 182, 212, 0.15);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  padding: 0.1rem 0.45rem;
+  border-radius: 9999px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.search-clear-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   background: rgba(255, 255, 255, 0.1);
   color: var(--text-secondary);
   border: none;
@@ -1072,6 +1090,10 @@ h1, h2, h3, h4, h5, h6 {
 .search-clear-btn:hover {
   background: rgba(255, 255, 255, 0.22);
   color: #ffffff;
+}
+
+.search-clear-btn:focus-visible {
+  outline: 2px solid var(--accent-cyan);
 }
 
 /* Risk Filter Pills */
@@ -2274,6 +2296,48 @@ h1, h2, h3, h4, h5, h6 {
   margin-top: 0.25rem;
 }
 
+.empty-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.45rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.empty-records-state {
+  padding: 3rem 1.5rem;
+  text-align: center;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.empty-records-circle {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: rgba(6, 182, 212, 0.1);
+  border: 1.5px solid rgba(6, 182, 212, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 0.85rem auto;
+  box-shadow: 0 0 16px rgba(6, 182, 212, 0.2);
+}
+
+.btn-outline-purple {
+  background: rgba(139, 92, 246, 0.08);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  color: #c084fc;
+}
+
+.btn-outline-purple:hover:not(:disabled) {
+  background: rgba(139, 92, 246, 0.2);
+  border-color: #a855f7;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
 .empty-filter-tag {
   color: var(--accent-cyan);
   font-weight: 700;
@@ -2526,9 +2590,13 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .pagination-btn:disabled {
-  opacity: 0.4;
+  opacity: 0.35;
   cursor: not-allowed;
-  border-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  pointer-events: none;
+  transform: none !important;
+  box-shadow: none !important;
 }
 
 .pagination-pages-list {

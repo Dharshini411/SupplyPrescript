@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   Search,
   Filter,
@@ -48,116 +48,143 @@ export default function ShipmentTable({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const handleSort = (field) => {
-    if (sortField === field) {
-      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortField(field);
-      setSortDirection(field === 'delay_risk' ? 'desc' : 'asc');
-    }
+  // Memoized handlers to avoid unnecessary component re-renders
+  const handleSort = useCallback((field) => {
+    setSortField((prevField) => {
+      if (prevField === field) {
+        setSortDirection((prevDir) => (prevDir === 'asc' ? 'desc' : 'asc'));
+        return prevField;
+      } else {
+        setSortDirection(field === 'delay_risk' ? 'desc' : 'asc');
+        return field;
+      }
+    });
     setCurrentPage(1);
-  };
+  }, []);
 
-  const handleSearchChange = (val) => {
+  const handleSearchChange = useCallback((val) => {
     setSearchTerm(val);
     setCurrentPage(1);
-  };
+  }, []);
 
-  const handleRiskFilterChange = (val) => {
+  const handleKeyDownSearch = useCallback((e) => {
+    if (e.key === 'Escape') {
+      setSearchTerm('');
+      setCurrentPage(1);
+    }
+  }, []);
+
+  const handleRiskFilterChange = useCallback((val) => {
     setRiskFilter(val);
     setCurrentPage(1);
-  };
+  }, []);
 
-  const handleResetFilters = () => {
+  const handleResetFilters = useCallback(() => {
     setSearchTerm('');
     setRiskFilter('ALL');
     setCurrentPage(1);
-  };
+  }, []);
 
-  const filtered = shipments.filter((item) => {
-    if (!item) return false;
-    const term = searchTerm.toLowerCase().trim();
-    const matchesSearch =
-      !term ||
-      String(item.product || '').toLowerCase().includes(term) ||
-      String(item.order_id || '').toLowerCase().includes(term) ||
-      String(item.shipment_id || '').toLowerCase().includes(term) ||
-      String(item.supplier || '').toLowerCase().includes(term) ||
-      String(item.destination || '').toLowerCase().includes(term) ||
-      String(item.origin || '').toLowerCase().includes(term) ||
-      String(item.shipping_mode || '').toLowerCase().includes(term) ||
-      String(item.category || '').toLowerCase().includes(term) ||
-      String(item.status || '').toLowerCase().includes(term);
-
-    const matchesRisk =
-      riskFilter === 'ALL' || String(item.delay_risk || '').toUpperCase() === riskFilter.toUpperCase();
-
-    return matchesSearch && matchesRisk;
-  });
-
-  const sorted = [...filtered].sort((a, b) => {
-    if (!sortField) return 0;
-    let res = 0;
-
-    switch (sortField) {
-      case 'shipment_id': {
-        const idA = a.shipment_id ?? a.order_id ?? '';
-        const idB = b.shipment_id ?? b.order_id ?? '';
-        const numA = typeof idA === 'number' ? idA : parseInt(String(idA).replace(/\D/g, ''), 10);
-        const numB = typeof idB === 'number' ? idB : parseInt(String(idB).replace(/\D/g, ''), 10);
-        if (!isNaN(numA) && !isNaN(numB) && numA !== numB) {
-          res = numA - numB;
-        } else {
-          res = String(idA).localeCompare(String(idB));
-        }
-        break;
-      }
-      case 'shipping_mode': {
-        const modeA = String(a.shipping_mode || '').trim();
-        const modeB = String(b.shipping_mode || '').trim();
-        res = modeA.localeCompare(modeB);
-        break;
-      }
-      case 'status': {
-        const statusA = String(a.status || '').trim();
-        const statusB = String(b.status || '').trim();
-        res = statusA.localeCompare(statusB);
-        break;
-      }
-      case 'delay_risk': {
-        const riskRank = { HIGH: 3, MEDIUM: 2, LOW: 1 };
-        const rankA = riskRank[String(a.delay_risk || '').toUpperCase()] || 0;
-        const rankB = riskRank[String(b.delay_risk || '').toUpperCase()] || 0;
-        if (rankA !== rankB) {
-          res = rankA - rankB;
-        } else {
-          const probA = Number(a.delay_probability) || 0;
-          const probB = Number(b.delay_probability) || 0;
-          res = probA - probB;
-        }
-        break;
-      }
-      default:
-        res = 0;
-    }
-
-    return sortDirection === 'asc' ? res : -res;
-  });
-
-  const totalItems = sorted.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  const validCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
-  const startIndex = (validCurrentPage - 1) * pageSize;
-  const paginatedShipments = sorted.slice(startIndex, startIndex + pageSize);
-
-  const counts = {
+  // Memoize counts calculation so it only recomputes when shipments change
+  const counts = useMemo(() => ({
     ALL: shipments.length,
     HIGH: shipments.filter((s) => String(s?.delay_risk || '').toUpperCase() === 'HIGH').length,
     MEDIUM: shipments.filter((s) => String(s?.delay_risk || '').toUpperCase() === 'MEDIUM').length,
     LOW: shipments.filter((s) => String(s?.delay_risk || '').toUpperCase() === 'LOW').length
-  };
+  }), [shipments]);
 
-  const getCategoryIcon = (category) => {
+  // Memoize filtered shipments
+  const filtered = useMemo(() => {
+    if (!Array.isArray(shipments)) return [];
+    const term = searchTerm.toLowerCase().trim();
+    const upperRisk = riskFilter.toUpperCase();
+
+    return shipments.filter((item) => {
+      if (!item) return false;
+
+      const matchesSearch =
+        !term ||
+        String(item.product || '').toLowerCase().includes(term) ||
+        String(item.order_id || '').toLowerCase().includes(term) ||
+        String(item.shipment_id || '').toLowerCase().includes(term) ||
+        String(item.supplier || '').toLowerCase().includes(term) ||
+        String(item.destination || '').toLowerCase().includes(term) ||
+        String(item.origin || '').toLowerCase().includes(term) ||
+        String(item.shipping_mode || '').toLowerCase().includes(term) ||
+        String(item.category || '').toLowerCase().includes(term) ||
+        String(item.status || '').toLowerCase().includes(term);
+
+      const matchesRisk =
+        upperRisk === 'ALL' || String(item.delay_risk || '').toUpperCase() === upperRisk;
+
+      return matchesSearch && matchesRisk;
+    });
+  }, [shipments, searchTerm, riskFilter]);
+
+  // Memoize sorted shipments
+  const sorted = useMemo(() => {
+    if (!filtered.length) return [];
+    if (!sortField) return filtered;
+
+    return [...filtered].sort((a, b) => {
+      let res = 0;
+
+      switch (sortField) {
+        case 'shipment_id': {
+          const idA = a.shipment_id ?? a.order_id ?? '';
+          const idB = b.shipment_id ?? b.order_id ?? '';
+          const numA = typeof idA === 'number' ? idA : parseInt(String(idA).replace(/\D/g, ''), 10);
+          const numB = typeof idB === 'number' ? idB : parseInt(String(idB).replace(/\D/g, ''), 10);
+          if (!isNaN(numA) && !isNaN(numB) && numA !== numB) {
+            res = numA - numB;
+          } else {
+            res = String(idA).localeCompare(String(idB));
+          }
+          break;
+        }
+        case 'shipping_mode': {
+          const modeA = String(a.shipping_mode || '').trim();
+          const modeB = String(b.shipping_mode || '').trim();
+          res = modeA.localeCompare(modeB);
+          break;
+        }
+        case 'status': {
+          const statusA = String(a.status || '').trim();
+          const statusB = String(b.status || '').trim();
+          res = statusA.localeCompare(statusB);
+          break;
+        }
+        case 'delay_risk': {
+          const riskRank = { HIGH: 3, MEDIUM: 2, LOW: 1 };
+          const rankA = riskRank[String(a.delay_risk || '').toUpperCase()] || 0;
+          const rankB = riskRank[String(b.delay_risk || '').toUpperCase()] || 0;
+          if (rankA !== rankB) {
+            res = rankA - rankB;
+          } else {
+            const probA = Number(a.delay_probability) || 0;
+            const probB = Number(b.delay_probability) || 0;
+            res = probA - probB;
+          }
+          break;
+        }
+        default:
+          res = 0;
+      }
+
+      return sortDirection === 'asc' ? res : -res;
+    });
+  }, [filtered, sortField, sortDirection]);
+
+  // Pagination calculation memoization
+  const totalItems = sorted.length;
+  const totalPages = useMemo(() => Math.max(1, Math.ceil(totalItems / pageSize)), [totalItems, pageSize]);
+  const validCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIndex = (validCurrentPage - 1) * pageSize;
+  const paginatedShipments = useMemo(() => {
+    return sorted.slice(startIndex, startIndex + pageSize);
+  }, [sorted, startIndex, pageSize]);
+
+  const getCategoryIcon = useCallback((category) => {
     const cat = (category || '').toLowerCase();
     if (cat.includes('semiconductor') || cat.includes('chip')) return <Cpu size={15} />;
     if (cat.includes('electronic') || cat.includes('display')) return <Monitor size={15} />;
@@ -179,9 +206,9 @@ export default function ShipmentTable({
       return <Activity size={15} />;
     }
     return <Package size={15} />;
-  };
+  }, []);
 
-  const getShippingModeIcon = (mode) => {
+  const getShippingModeIcon = useCallback((mode) => {
     const m = (mode || '').toLowerCase();
     if (m.includes('first') || m.includes('air') || m.includes('express')) {
       return <Plane size={11} className="mode-icon" />;
@@ -190,9 +217,9 @@ export default function ShipmentTable({
       return <Truck size={11} className="mode-icon" />;
     }
     return <Ship size={11} className="mode-icon" />;
-  };
+  }, []);
 
-  const getStatusMeta = (status) => {
+  const getStatusMeta = useCallback((status) => {
     const norm = (status || '').toLowerCase();
     if (norm.includes('late') || norm.includes('risk')) {
       return {
@@ -216,7 +243,7 @@ export default function ShipmentTable({
       icon: <CheckCircle2 size={12} className="status-badge-icon text-green" />,
       label: status || 'On Schedule'
     };
-  };
+  }, []);
 
   return (
     <div className="glass-panel table-section">
@@ -256,28 +283,35 @@ export default function ShipmentTable({
         </div>
 
         <div className="filter-group">
-          {/* Search bar */}
+          {/* Search bar with clear button & shortcut */}
           <div className="search-input-wrapper">
             <Search size={16} className="search-icon" />
             <input
               id="shipment-search-input"
               type="text"
-              placeholder="Search product, order, supplier, route..."
+              placeholder="Search product, order, supplier, route... (Esc to clear)"
               value={searchTerm}
               onChange={(e) => handleSearchChange(e.target.value)}
+              onKeyDown={handleKeyDownSearch}
               className="search-input"
               aria-label="Search shipments"
             />
             {searchTerm && (
-              <button
-                type="button"
-                className="search-clear-btn"
-                onClick={() => handleSearchChange('')}
-                title="Clear search"
-                aria-label="Clear search input"
-              >
-                <X size={13} />
-              </button>
+              <div className="search-actions-inline">
+                <span className="search-match-count" title={`${filtered.length} matching shipment${filtered.length === 1 ? '' : 's'}`}>
+                  {filtered.length} {filtered.length === 1 ? 'match' : 'matches'}
+                </span>
+                <button
+                  id="btn-clear-search-input"
+                  type="button"
+                  className="search-clear-btn"
+                  onClick={() => handleSearchChange('')}
+                  title="Clear search (Esc)"
+                  aria-label="Clear search input"
+                >
+                  <X size={13} />
+                </button>
+              </div>
             )}
           </div>
 
@@ -526,17 +560,21 @@ export default function ShipmentTable({
             </tr>
           </thead>
           <tbody>
-            {loading && shipments.length === 0 ? (
+            {loading ? (
               <>
                 <tr className="table-loading-banner-row">
                   <td colSpan="6">
                     <div className="table-loading-shimmer-msg">
                       <RefreshCw size={18} className="spin text-cyan" />
-                      <span>Connecting to FastAPI backend GET /shipments (localhost:8000)...</span>
+                      <span>
+                        {shipments.length === 0
+                          ? 'Connecting to FastAPI backend GET /shipments (localhost:8000)...'
+                          : 'Synchronizing latest shipment telemetry from API...'}
+                      </span>
                     </div>
                   </td>
                 </tr>
-                {[1, 2, 3, 4].map((i) => (
+                {[1, 2, 3, 4, 5].map((i) => (
                   <tr key={`skeleton-${i}`} className="table-row skeleton-row" aria-hidden="true">
                     <td>
                       <div className="cell-product skeleton-cell">
@@ -575,7 +613,7 @@ export default function ShipmentTable({
                   </tr>
                 ))}
               </>
-            ) : !loading && filtered.length === 0 && shipments.length === 0 ? (
+            ) : !loading && error && shipments.length === 0 ? (
               <tr>
                 <td colSpan="6" className="empty-state-cell">
                   <div className="table-empty-state error-empty-state">
@@ -601,6 +639,32 @@ export default function ShipmentTable({
                   </div>
                 </td>
               </tr>
+            ) : !loading && shipments.length === 0 ? (
+              <tr>
+                <td colSpan="6" className="empty-state-cell">
+                  <div className="table-empty-state empty-records-state">
+                    <div className="empty-icon-circle empty-records-circle">
+                      <Package size={34} className="text-cyan" />
+                    </div>
+                    <p className="empty-title">No Shipment Records Available</p>
+                    <p className="empty-desc">
+                      There are currently no active shipments registered in the supply chain pipeline.
+                      New shipment records will automatically appear here once synchronized.
+                    </p>
+                    {onRetry && (
+                      <button
+                        id="btn-refresh-empty-records"
+                        type="button"
+                        className="btn btn-outline-cyan btn-sm empty-reset-btn"
+                        onClick={onRetry}
+                      >
+                        <RefreshCw size={13} />
+                        <span>Check for Shipments</span>
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
             ) : filtered.length === 0 ? (
               <tr>
                 <td colSpan="6" className="empty-state-cell">
@@ -617,15 +681,28 @@ export default function ShipmentTable({
                       )}
                       . Try adjusting your query or reset the filters.
                     </p>
-                    <button
-                      id="btn-empty-reset-filters"
-                      type="button"
-                      className="btn btn-outline-cyan btn-sm empty-reset-btn"
-                      onClick={handleResetFilters}
-                    >
-                      <RotateCcw size={13} />
-                      <span>Reset Filters</span>
-                    </button>
+                    <div className="empty-actions-row">
+                      {searchTerm && (
+                        <button
+                          id="btn-clear-search-empty"
+                          type="button"
+                          className="btn btn-outline-cyan btn-sm empty-reset-btn"
+                          onClick={() => handleSearchChange('')}
+                        >
+                          <X size={13} />
+                          <span>Clear Search</span>
+                        </button>
+                      )}
+                      <button
+                        id="btn-empty-reset-filters"
+                        type="button"
+                        className="btn btn-outline-purple btn-sm empty-reset-btn"
+                        onClick={handleResetFilters}
+                      >
+                        <RotateCcw size={13} />
+                        <span>Reset All Filters</span>
+                      </button>
+                    </div>
                   </div>
                 </td>
               </tr>
@@ -918,8 +995,8 @@ export default function ShipmentTable({
                 type="button"
                 className="pagination-btn pagination-prev-btn"
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={validCurrentPage <= 1 || totalItems === 0}
-                title="Go to previous page"
+                disabled={validCurrentPage <= 1 || totalItems === 0 || loading}
+                title={validCurrentPage <= 1 ? 'First page reached' : 'Go to previous page'}
                 aria-label="Previous page"
               >
                 <ChevronLeft size={15} />
@@ -947,8 +1024,8 @@ export default function ShipmentTable({
                 type="button"
                 className="pagination-btn pagination-next-btn"
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={validCurrentPage >= totalPages || totalItems === 0}
-                title="Go to next page"
+                disabled={validCurrentPage >= totalPages || totalItems === 0 || loading}
+                title={validCurrentPage >= totalPages ? 'Last page reached' : 'Go to next page'}
                 aria-label="Next page"
               >
                 <span>Next</span>

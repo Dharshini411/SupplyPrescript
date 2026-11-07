@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Package,
   AlertTriangle,
@@ -16,70 +16,126 @@ export default function KPICards({ shipments = [], decisions = [], loading = fal
   const [activeSegment, setActiveSegment] = useState(null);
 
   const isInitialLoading = loading && shipments.length === 0;
-  const totalShipments = shipments.length;
-  const highRiskShipments = shipments.filter((s) => String(s?.delay_risk || '').toLowerCase() === 'high');
-  const mediumRiskShipments = shipments.filter((s) => String(s?.delay_risk || '').toLowerCase() === 'medium');
-  const lowRiskShipments = shipments.filter((s) => {
-    const r = String(s?.delay_risk || '').toLowerCase();
-    return r === 'low' || (r !== 'high' && r !== 'medium');
-  });
 
-  const highRiskCount = highRiskShipments.length;
-  const mediumRiskCount = mediumRiskShipments.length;
-  const lowRiskCount = lowRiskShipments.length;
+  // Memoize metric calculations to avoid re-renders when hovering/interacting with chart segments
+  const metrics = useMemo(() => {
+    const totalShipments = shipments.length;
+    const highRiskShipments = shipments.filter((s) => String(s?.delay_risk || '').toLowerCase() === 'high');
+    const mediumRiskShipments = shipments.filter((s) => String(s?.delay_risk || '').toLowerCase() === 'medium');
+    const lowRiskShipments = shipments.filter((s) => {
+      const r = String(s?.delay_risk || '').toLowerCase();
+      return r === 'low' || (r !== 'high' && r !== 'medium');
+    });
 
-  const highRiskPct = totalShipments ? Math.round((highRiskCount / totalShipments) * 100) : 0;
-  const mediumRiskPct = totalShipments ? Math.round((mediumRiskCount / totalShipments) * 100) : 0;
-  const lowRiskPct = totalShipments ? Math.max(0, 100 - highRiskPct - mediumRiskPct) : 0;
+    const highRiskCount = highRiskShipments.length;
+    const mediumRiskCount = mediumRiskShipments.length;
+    const lowRiskCount = lowRiskShipments.length;
 
-  // Financial Exposure calculations with safe numerical parsing
-  const totalExposure = shipments.reduce(
-    (acc, curr) => acc + (Number(curr?.order_value) || (Number(curr?.shipping_cost) ? Number(curr.shipping_cost) * 12 : 0)),
-    0
-  );
+    const highRiskPct = totalShipments ? Math.round((highRiskCount / totalShipments) * 100) : 0;
+    const mediumRiskPct = totalShipments ? Math.round((mediumRiskCount / totalShipments) * 100) : 0;
+    const lowRiskPct = totalShipments ? Math.max(0, 100 - highRiskPct - mediumRiskPct) : 0;
 
-  const highRiskExposure = highRiskShipments.reduce(
-    (acc, curr) => acc + (Number(curr?.order_value) || (Number(curr?.shipping_cost) ? Number(curr.shipping_cost) * 12 : 0)),
-    0
-  );
+    // Financial Exposure calculations with safe numerical parsing
+    const totalExposure = shipments.reduce(
+      (acc, curr) => acc + (Number(curr?.order_value) || (Number(curr?.shipping_cost) ? Number(curr.shipping_cost) * 12 : 0)),
+      0
+    );
 
-  const mediumRiskExposure = mediumRiskShipments.reduce(
-    (acc, curr) => acc + (Number(curr?.order_value) || (Number(curr?.shipping_cost) ? Number(curr.shipping_cost) * 12 : 0)),
-    0
-  );
+    const highRiskExposure = highRiskShipments.reduce(
+      (acc, curr) => acc + (Number(curr?.order_value) || (Number(curr?.shipping_cost) ? Number(curr.shipping_cost) * 12 : 0)),
+      0
+    );
 
-  const lowRiskExposure = lowRiskShipments.reduce(
-    (acc, curr) => acc + (Number(curr?.order_value) || (Number(curr?.shipping_cost) ? Number(curr.shipping_cost) * 12 : 0)),
-    0
-  );
+    const mediumRiskExposure = mediumRiskShipments.reduce(
+      (acc, curr) => acc + (Number(curr?.order_value) || (Number(curr?.shipping_cost) ? Number(curr.shipping_cost) * 12 : 0)),
+      0
+    );
 
-  const riskExposurePct = totalExposure ? Math.round((highRiskExposure / totalExposure) * 100) : 0;
-  const mediumExposurePct = totalExposure ? Math.round((mediumRiskExposure / totalExposure) * 100) : 0;
-  const lowExposurePct = totalExposure ? Math.max(0, 100 - riskExposurePct - mediumExposurePct) : 0;
+    const lowRiskExposure = lowRiskShipments.reduce(
+      (acc, curr) => acc + (Number(curr?.order_value) || (Number(curr?.shipping_cost) ? Number(curr.shipping_cost) * 12 : 0)),
+      0
+    );
 
-  const decisionsCount = decisions.length;
-  const prescriptionCoveragePct = highRiskCount
-    ? Math.min(100, Math.round((decisionsCount / highRiskCount) * 100))
-    : 100;
+    const riskExposurePct = totalExposure ? Math.round((highRiskExposure / totalExposure) * 100) : 0;
+    const mediumExposurePct = totalExposure ? Math.round((mediumRiskExposure / totalExposure) * 100) : 0;
+    const lowExposurePct = totalExposure ? Math.max(0, 100 - riskExposurePct - mediumExposurePct) : 0;
+
+    const decisionsCount = decisions.length;
+    const prescriptionCoveragePct = highRiskCount
+      ? Math.min(100, Math.round((decisionsCount / highRiskCount) * 100))
+      : 100;
+
+    // Native SVG Donut parameters
+    const radius = 44;
+    const circumference = 2 * Math.PI * radius; // ~276.46
+    const gap = totalShipments > 1 ? 2.5 : 0;
+
+    const highStroke = totalShipments ? Math.max(0, (highRiskCount / totalShipments) * circumference - gap) : 0;
+    const mediumStroke = totalShipments ? Math.max(0, (mediumRiskCount / totalShipments) * circumference - gap) : 0;
+    const lowStroke = totalShipments ? Math.max(0, (lowRiskCount / totalShipments) * circumference - gap) : 0;
+
+    const highOffset = 0;
+    const mediumOffset = -(highStroke + gap);
+    const lowOffset = -(highStroke + gap + mediumStroke + gap);
+
+    return {
+      totalShipments,
+      highRiskCount,
+      mediumRiskCount,
+      lowRiskCount,
+      highRiskPct,
+      mediumRiskPct,
+      lowRiskPct,
+      totalExposure,
+      highRiskExposure,
+      mediumRiskExposure,
+      lowRiskExposure,
+      riskExposurePct,
+      mediumExposurePct,
+      lowExposurePct,
+      decisionsCount,
+      prescriptionCoveragePct,
+      circumference,
+      highStroke,
+      mediumStroke,
+      lowStroke,
+      highOffset,
+      mediumOffset,
+      lowOffset
+    };
+  }, [shipments, decisions]);
+
+  const {
+    totalShipments,
+    highRiskCount,
+    mediumRiskCount,
+    lowRiskCount,
+    highRiskPct,
+    mediumRiskPct,
+    lowRiskPct,
+    totalExposure,
+    highRiskExposure,
+    mediumRiskExposure,
+    lowRiskExposure,
+    riskExposurePct,
+    mediumExposurePct,
+    lowExposurePct,
+    decisionsCount,
+    prescriptionCoveragePct,
+    circumference,
+    highStroke,
+    mediumStroke,
+    lowStroke,
+    highOffset,
+    mediumOffset,
+    lowOffset
+  } = metrics;
 
   const formatCurrency = (val) => {
     if (val >= 1000000) return `$${(val / 1000000).toFixed(2)}M`;
     if (val >= 1000) return `$${(val / 1000).toFixed(1)}k`;
     return `$${val.toLocaleString()}`;
   };
-
-  // Native SVG Donut parameters
-  const radius = 44;
-  const circumference = 2 * Math.PI * radius; // ~276.46
-  const gap = totalShipments > 1 ? 2.5 : 0;
-
-  const highStroke = totalShipments ? Math.max(0, (highRiskCount / totalShipments) * circumference - gap) : 0;
-  const mediumStroke = totalShipments ? Math.max(0, (mediumRiskCount / totalShipments) * circumference - gap) : 0;
-  const lowStroke = totalShipments ? Math.max(0, (lowRiskCount / totalShipments) * circumference - gap) : 0;
-
-  const highOffset = 0;
-  const mediumOffset = -(highStroke + gap);
-  const lowOffset = -(highStroke + gap + mediumStroke + gap);
 
   return (
     <section className="kpi-section" aria-label="Key Performance Indicators and Risk Visualizations">
