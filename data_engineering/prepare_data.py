@@ -8,6 +8,7 @@ Steps included so far:
   2. Convert order and ship dates from text to real dates
   3. Add delay_days and flag cancelled and fraud orders
   4. Combine order items into one row per order
+  5. Run data quality checks (the script stops if any check fails)
 """
 
 import pandas as pd
@@ -105,25 +106,56 @@ def build_orders(items):
     return orders
 
 
+def run_checks(items, orders):
+    """Run data quality checks. Stops with an error if any check fails.
+
+    Returns the names of the checks that passed.
+    """
+    passed = []
+
+    def check(name, condition):
+        if not bool(condition):
+            raise AssertionError(f"CHECK FAILED: {name}")
+        passed.append(name)
+
+    check("no missing values in the kept columns", not items.isna().any().any())
+    check("days are never negative", (items[["real_days", "scheduled_days"]] >= 0).all().all())
+    check("order_id is unique", orders["order_id"].is_unique)
+    check("order count matches the distinct orders in the raw items",
+          len(orders) == items["order_id"].nunique())
+    check("ship date is never before order date", (orders["ship_date"] >= orders["order_date"]).all())
+    check("late_delivery is only 0 or 1", orders["late_delivery"].isin([0, 1]).all())
+    check("late_delivery matches delivery_status 'Late delivery'",
+          (orders["late_delivery"] == (orders["delivery_status"] == "Late delivery").astype(int)).all())
+    shipped = orders[orders["is_cancelled_or_fraud"] == 0]
+    check("shipped orders: delay_days > 0 matches late_delivery",
+          ((shipped["delay_days"] > 0).astype(int) == shipped["late_delivery"]).all())
+    check("cancelled flag matches order_status CANCELED / SUSPECTED_FRAUD",
+          (orders["is_cancelled_or_fraud"] ==
+           orders["order_status"].isin(["CANCELED", "SUSPECTED_FRAUD"]).astype(int)).all())
+    check("total sales matches the items", abs(orders["total_sales"].sum() - items["sales"].sum()) < 1)
+    check("total profit matches the items", abs(orders["total_profit"].sum() - items["profit"].sum()) < 1)
+    check("item count matches the items", orders["n_items"].sum() == len(items))
+    return passed
+
+
 def main():
     raw = load_raw(DEFAULT_INPUT)
     items = select_columns(raw)
     kept_columns = items.shape[1]
     items = flag_cancelled_orders(add_delay_days(parse_dates(items)))
     orders = build_orders(items)
+    passed = run_checks(items, orders)
 
     shipped = orders[orders["is_cancelled_or_fraud"] == 0]
     print(f"Kept {kept_columns} of {raw.shape[1]} columns, {len(items):,} item rows")
     print(f"Orders (one row per order): {len(orders):,}")
     print(f"  shipped:          {len(shipped):,}")
     print(f"  cancelled/fraud:  {len(orders) - len(shipped):,}")
-    late = int(shipped["late_delivery"].sum())
-    print(f"  late (of shipped): {late:,} ({late / len(shipped):.1%})")
 
-    print("\nFirst 3 orders:")
-    preview = ["order_id", "order_date", "shipping_mode", "scheduled_days", "real_days",
-               "late_delivery", "n_items", "total_sales"]
-    print(orders[preview].head(3).to_string(index=False))
+    print(f"\nQuality checks passed: {len(passed)}")
+    for name in passed:
+        print(f"  [ok] {name}")
 
 
 if __name__ == "__main__":
