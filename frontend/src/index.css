@@ -1427,6 +1427,182 @@ h1, h2, h3, h4, h5, h6 {
   cursor: not-allowed;
 }
 
+/* Table Action Buttons Group (Export CSV & Refresh Data) */
+.table-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+/* Export CSV Button in Table Controls */
+.btn-export-csv {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 38px;
+  padding: 0 0.85rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  background: rgba(6, 182, 212, 0.08);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  color: #38bdf8;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.btn-export-csv:hover:not(:disabled) {
+  background: rgba(6, 182, 212, 0.2);
+  border-color: var(--accent-cyan);
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(6, 182, 212, 0.25);
+}
+
+.btn-export-csv:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-export-csv:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+.btn-export-csv:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.btn-export-icon {
+  color: var(--accent-cyan);
+  transition: transform 0.2s ease;
+}
+
+.btn-export-csv:hover:not(:disabled) .btn-export-icon {
+  transform: translateY(1px);
+  color: #ffffff;
+}
+
+.export-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 0.08rem 0.38rem;
+  border-radius: 9999px;
+  background: rgba(6, 182, 212, 0.22);
+  border: 1px solid rgba(6, 182, 212, 0.4);
+  color: #e0f2fe;
+  min-width: 18px;
+  height: 18px;
+  line-height: 1;
+}
+
+/* Quick Export Button in Sort Bar */
+.btn-quick-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-quick-export:hover {
+  background: rgba(6, 182, 212, 0.12);
+  border-color: rgba(6, 182, 212, 0.4);
+  color: #38bdf8;
+  transform: translateY(-1px);
+}
+
+/* Export Feedback Notification Banner */
+.export-feedback-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  border-radius: var(--radius-md);
+  margin-bottom: 1rem;
+  animation: feedbackSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  font-size: 0.8rem;
+}
+
+@keyframes feedbackSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.export-feedback-banner.feedback-success {
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #a7f3d0;
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.12);
+}
+
+.export-feedback-banner.feedback-warning {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #fde68a;
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.12);
+}
+
+.feedback-content {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex: 1;
+}
+
+.feedback-icon {
+  flex-shrink: 0;
+}
+
+.feedback-text {
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.feedback-dismiss-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  border: none;
+  color: currentColor;
+  opacity: 0.75;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background 0.15s ease;
+  flex-shrink: 0;
+}
+
+.feedback-dismiss-btn:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.1);
+}
+
 /* Top Table Loading Progress Bar Indicator */
 .table-loading-bar-track {
   width: 100%;
@@ -5095,6 +5271,15 @@ h1, h2, h3, h4, h5, h6 {
     justify-content: center;
     padding: 0.3rem 0.45rem;
     font-size: 0.72rem;
+  }
+  .table-actions-group {
+    width: 100%;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .btn-export-csv {
+    width: 100%;
+    justify-content: center;
   }
   .btn-sync-action {
     width: 100%;

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
   Search,
   Filter,
@@ -28,8 +28,14 @@ import {
   ArrowDown,
   ArrowUpDown,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Download
 } from 'lucide-react';
+import {
+  buildShipmentsCSV,
+  generateExportFilename,
+  triggerCSVDownload
+} from '../utils/csvExport';
 
 export default function ShipmentTable({
   shipments = [],
@@ -185,6 +191,65 @@ export default function ShipmentTable({
     return sorted.slice(startIndex, startIndex + pageSize);
   }, [sorted, startIndex, pageSize]);
 
+  // CSV Export Feedback State
+  const [exportMessage, setExportMessage] = useState(null);
+  const exportTimerRef = useRef(null);
+
+  // Clear export timeout on component unmount
+  useEffect(() => {
+    return () => {
+      if (exportTimerRef.current) {
+        clearTimeout(exportTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Handle Export CSV respecting filtered, sorted shipments
+  const handleExportCSV = useCallback(() => {
+    if (exportTimerRef.current) {
+      clearTimeout(exportTimerRef.current);
+    }
+
+    if (!sorted || sorted.length === 0) {
+      setExportMessage({
+        type: 'warning',
+        text: 'No shipment records match the current filters. Adjust your search query or reset risk filters to export.'
+      });
+      exportTimerRef.current = setTimeout(() => {
+        setExportMessage(null);
+      }, 5000);
+      return;
+    }
+
+    try {
+      const csvContent = buildShipmentsCSV(sorted);
+      const filename = generateExportFilename('SupplyPrescript_Shipments');
+      const success = triggerCSVDownload(csvContent, filename);
+
+      if (success) {
+        setExportMessage({
+          type: 'success',
+          text: `Successfully exported ${sorted.length} shipment ${sorted.length === 1 ? 'record' : 'records'} (${filename})`
+        });
+      } else {
+        setExportMessage({
+          type: 'warning',
+          text: 'Unable to start download. Please check your browser download permissions.'
+        });
+      }
+    } catch (err) {
+      console.error('Export CSV error:', err);
+      setExportMessage({
+        type: 'warning',
+        text: 'Failed to generate shipment CSV file.'
+      });
+    }
+
+    exportTimerRef.current = setTimeout(() => {
+      setExportMessage(null);
+    }, 4500);
+  }, [sorted]);
+
   const getCategoryIcon = useCallback((category) => {
     const cat = (category || '').toLowerCase();
     if (cat.includes('semiconductor') || cat.includes('chip')) return <Cpu size={15} />;
@@ -336,30 +401,81 @@ export default function ShipmentTable({
             ))}
           </div>
 
-          {/* Refresh Data button */}
-          {onRetry && (
+          {/* Action Buttons: Export CSV & Refresh Data */}
+          <div className="table-actions-group">
             <button
-              id="btn-refresh-data"
+              id="btn-export-csv"
               type="button"
-              className={`btn btn-sm btn-sync-action ${loading ? 'loading' : ''} ${
-                dataSource === 'backend' ? 'online' : 'standalone'
-              }`}
-              onClick={onRetry}
+              className="btn btn-sm btn-export-csv"
+              onClick={handleExportCSV}
               disabled={loading}
               title={
-                loading
-                  ? 'Refreshing shipment data...'
-                  : dataSource === 'backend'
-                  ? 'FastAPI backend is online. Click to refresh live shipments.'
-                  : 'Backend is offline. Click to refresh and retry connecting to GET /shipments.'
+                sorted.length === 0
+                  ? 'No shipment records match current filters to export'
+                  : `Export ${sorted.length} filtered shipment ${sorted.length === 1 ? 'record' : 'records'} to CSV`
               }
+              aria-label="Export filtered shipments to CSV"
             >
-              <RefreshCw size={13} className={loading ? 'spin' : ''} />
-              <span>{loading ? 'Refreshing...' : 'Refresh Data'}</span>
+              <Download size={13} className="btn-export-icon" />
+              <span>Export CSV</span>
+              <span className="export-count-badge" title={`${sorted.length} matching shipments ready for export`}>
+                {sorted.length}
+              </span>
             </button>
-          )}
+
+            {onRetry && (
+              <button
+                id="btn-refresh-data"
+                type="button"
+                className={`btn btn-sm btn-sync-action ${loading ? 'loading' : ''} ${
+                  dataSource === 'backend' ? 'online' : 'standalone'
+                }`}
+                onClick={onRetry}
+                disabled={loading}
+                title={
+                  loading
+                    ? 'Refreshing shipment data...'
+                    : dataSource === 'backend'
+                    ? 'FastAPI backend is online. Click to refresh live shipments.'
+                    : 'Backend is offline. Click to refresh and retry connecting to GET /shipments.'
+                }
+              >
+                <RefreshCw size={13} className={loading ? 'spin' : ''} />
+                <span>{loading ? 'Refreshing...' : 'Refresh Data'}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
+
+      {/* Export Feedback Banner */}
+      {exportMessage && (
+        <div
+          className={`export-feedback-banner ${
+            exportMessage.type === 'warning' ? 'feedback-warning' : 'feedback-success'
+          }`}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="feedback-content">
+            {exportMessage.type === 'warning' ? (
+              <AlertTriangle size={15} className="feedback-icon text-amber" />
+            ) : (
+              <CheckCircle2 size={15} className="feedback-icon text-green" />
+            )}
+            <span className="feedback-text">{exportMessage.text}</span>
+          </div>
+          <button
+            type="button"
+            className="feedback-dismiss-btn"
+            onClick={() => setExportMessage(null)}
+            title="Dismiss message"
+            aria-label="Dismiss export notice"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
 
       {/* Shipment Sorting Controls Bar */}
       <div className="table-sort-bar" id="table-sort-controls">
@@ -429,6 +545,21 @@ export default function ShipmentTable({
         </div>
 
         <div className="sort-bar-right">
+          <button
+            id="btn-quick-export-csv"
+            type="button"
+            className="btn-quick-export hide-mobile"
+            onClick={handleExportCSV}
+            title={
+              sorted.length === 0
+                ? 'No shipment records match current filters to export'
+                : `Quick export ${sorted.length} filtered records to CSV`
+            }
+          >
+            <Download size={12} className="text-cyan" />
+            <span>Export CSV ({sorted.length})</span>
+          </button>
+
           <button
             id="btn-toggle-sort-direction"
             type="button"
