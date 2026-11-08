@@ -1881,6 +1881,21 @@ h1, h2, h3, h4, h5, h6 {
   border-radius: var(--radius-sm);
 }
 
+.view-details-hint {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--accent-cyan);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  margin-left: 0.2rem;
+}
+
+.table-row:hover .view-details-hint {
+  opacity: 1;
+  transform: translateX(0);
+}
+
 /* 2. Route & Supplier Cell */
 .cell-route {
   display: flex;
@@ -4181,6 +4196,51 @@ h1, h2, h3, h4, h5, h6 {
   gap: 0.75rem;
 }
 
+/* Modals & Dialog System */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 7, 18, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  animation: modalOverlayFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.modal-content {
+  background: linear-gradient(145deg, rgba(13, 21, 39, 0.98) 0%, rgba(18, 28, 52, 0.99) 100%);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  animation: modalSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+}
+
+@keyframes modalOverlayFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalSlideUp {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
 /* Modals & Forms */
 .modal-header {
   display: flex;
@@ -4392,6 +4452,381 @@ h1, h2, h3, h4, h5, h6 {
 
 .pred-recommended-action strong {
   color: #fff;
+}
+
+/* Shipment Details Modal Specifics (Day 10) */
+.shipment-details-modal {
+  max-width: 760px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 1.75rem 2rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.modal-heading {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.modal-title-icon-wrapper {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: rgba(6, 182, 212, 0.12);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 0 14px rgba(6, 182, 212, 0.2);
+}
+
+/* Shipment Alert Banner */
+.shipment-alert-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0.9rem 1.15rem;
+  border-radius: var(--radius-md);
+  margin-bottom: 1.35rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
+.banner-delayed {
+  background: linear-gradient(90deg, rgba(244, 63, 94, 0.15) 0%, rgba(13, 21, 39, 0.95) 100%);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+}
+
+.banner-approaching {
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.15) 0%, rgba(13, 21, 39, 0.95) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.banner-on-schedule {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.12) 0%, rgba(13, 21, 39, 0.95) 100%);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.alert-banner-icon-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+.alert-banner-text {
+  flex: 1;
+}
+
+.alert-banner-title {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin-bottom: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.alert-banner-pill-delayed {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.12rem 0.5rem;
+  border-radius: 9999px;
+  background: rgba(244, 63, 94, 0.25);
+  border: 1px solid rgba(244, 63, 94, 0.5);
+  color: #fecdd3;
+  letter-spacing: 0.03em;
+}
+
+.alert-banner-pill-warning {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.12rem 0.5rem;
+  border-radius: 9999px;
+  background: rgba(245, 158, 11, 0.25);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: #fef3c7;
+  letter-spacing: 0.03em;
+}
+
+.alert-banner-pill-normal {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.12rem 0.5rem;
+  border-radius: 9999px;
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: #d1fae5;
+  letter-spacing: 0.03em;
+}
+
+.alert-banner-desc {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.highlight-overdue {
+  color: #fb7185;
+  font-weight: 700;
+}
+
+/* Modal Body & Sections */
+.shipment-details-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.details-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.details-section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.details-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+}
+
+.details-cards-grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.details-field-card {
+  padding: 0.85rem 1rem;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  transition: all 0.2s ease;
+}
+
+.details-field-card:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(6, 182, 212, 0.3);
+}
+
+.details-field-card.card-highlight-delayed {
+  background: rgba(244, 63, 94, 0.06);
+  border-color: rgba(244, 63, 94, 0.38);
+}
+
+.details-field-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.details-field-value {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.value-not-available {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-style: italic;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+.days-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.scheduled-days {
+  background: rgba(6, 182, 212, 0.12);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  color: #38bdf8;
+}
+
+.actual-days-delayed {
+  background: rgba(244, 63, 94, 0.15);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  color: #fb7185;
+}
+
+.actual-days-normal {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #34d399;
+}
+
+.overdue-tag {
+  font-size: 0.68rem;
+  font-weight: 800;
+  background: rgba(244, 63, 94, 0.3);
+  padding: 0.08rem 0.35rem;
+  border-radius: 4px;
+  color: #fecdd3;
+}
+
+.shipping-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.mode-icon-modal {
+  color: var(--accent-cyan);
+}
+
+.details-prob-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+.prob-text {
+  font-weight: 700;
+  font-size: 0.85rem;
+  min-width: 38px;
+}
+
+.details-prob-bar {
+  flex: 1;
+}
+
+/* Route & Logistics Box */
+.details-route-box {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.15rem;
+}
+
+.details-route-flow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.85rem;
+}
+
+.route-node {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.84rem;
+}
+
+.route-node-label {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+}
+
+.route-node-val {
+  color: #ffffff;
+}
+
+.route-flow-arrow {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 1;
+  justify-content: center;
+}
+
+.route-flow-line {
+  height: 1px;
+  flex: 1;
+  background: dashed 1px rgba(6, 182, 212, 0.4);
+}
+
+.details-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.78rem;
+}
+
+.details-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-secondary);
+}
+
+.meta-item-label {
+  color: var(--text-muted);
+}
+
+.details-meta-item strong {
+  color: #ffffff;
+}
+
+/* Footer Actions */
+.shipment-details-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.85rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 0.5rem;
+}
+
+.btn-prescribe-action {
+  background: linear-gradient(135deg, #06b6d4 0%, #8b5cf6 100%);
+  border: none;
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(6, 182, 212, 0.35);
+}
+
+.btn-prescribe-action:hover {
+  background: linear-gradient(135deg, #0891b2 0%, #7c3aed 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(139, 92, 246, 0.4);
 }
 
 /* Spin animation for loading */
@@ -4809,6 +5244,35 @@ h1, h2, h3, h4, h5, h6 {
     justify-content: center;
     padding: 0.65rem;
     font-size: 0.84rem;
+  }
+
+  /* Shipment Details Modal Mobile Responsiveness */
+  .shipment-details-modal {
+    padding: 1.25rem 1rem;
+    max-height: 92vh;
+    width: 95%;
+  }
+  .details-cards-grid,
+  .details-cards-grid-3 {
+    grid-template-columns: 1fr;
+    gap: 0.6rem;
+  }
+  .details-route-flow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+  .route-flow-arrow {
+    display: none;
+  }
+  .shipment-details-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 0.65rem;
+  }
+  .shipment-details-footer .btn {
+    width: 100%;
+    justify-content: center;
   }
 }
 

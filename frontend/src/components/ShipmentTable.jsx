@@ -34,6 +34,7 @@ import {
 export default function ShipmentTable({
   shipments = [],
   onSelectShipment,
+  onViewDetails,
   selectedShipmentId,
   loading = false,
   error = null,
@@ -729,7 +730,18 @@ export default function ShipmentTable({
                   <tr
                     key={sId}
                     className={`table-row ${isSelected ? 'row-selected' : ''}`}
-                    onClick={() => onSelectShipment(s)}
+                    onClick={() => (onViewDetails ? onViewDetails(s) : onSelectShipment(s))}
+                    title="Click row to view full shipment details"
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`View details for shipment ${sId}, ${s.product || 'cargo'}`}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        if (onViewDetails) onViewDetails(s);
+                        else onSelectShipment(s);
+                      }
+                    }}
                   >
                     {/* Product & Order */}
                     <td data-label="Shipment & Product">
@@ -761,6 +773,9 @@ export default function ShipmentTable({
                             title={`Category: ${s.category || 'Standard Goods'}`}
                           >
                             {s.category || 'Standard Goods'}
+                          </span>
+                          <span className="view-details-hint" aria-hidden="true">
+                            View Details →
                           </span>
                         </div>
                       </div>

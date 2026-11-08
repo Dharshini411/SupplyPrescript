@@ -6,6 +6,7 @@ import RecommendationComparator from './components/RecommendationComparator';
 import DecisionModal from './components/DecisionModal';
 import DecisionHistory from './components/DecisionHistory';
 import DelayPredictorModal from './components/DelayPredictorModal';
+import ShipmentDetailsModal from './components/ShipmentDetailsModal';
 import { apiService } from './services/api';
 import { Layers, RefreshCw } from 'lucide-react';
 
@@ -28,6 +29,8 @@ export default function App() {
   const [isDecisionModalOpen, setIsDecisionModalOpen] = useState(false);
   const [decisionModalTarget, setDecisionModalTarget] = useState({ shipment: null, option: null });
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
+  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+  const [detailsModalShipment, setDetailsModalShipment] = useState(null);
 
   // Manual reload / refresh handler triggered by user action
   const handleReload = useCallback(async () => {
@@ -139,6 +142,16 @@ export default function App() {
     setIsDecisionModalOpen(true);
   };
 
+  const handleOpenShipmentDetails = useCallback((shipment) => {
+    setDetailsModalShipment(shipment);
+    setIsDetailsModalOpen(true);
+    setSelectedShipment(shipment);
+  }, []);
+
+  const handleCloseShipmentDetails = useCallback(() => {
+    setIsDetailsModalOpen(false);
+  }, []);
+
   const handleDecisionSaved = (newDecision) => {
     setDecisions((prev) => [newDecision, ...prev]);
   };
@@ -224,6 +237,7 @@ export default function App() {
             <ShipmentTable
               shipments={shipments}
               onSelectShipment={handleSelectShipment}
+              onViewDetails={handleOpenShipmentDetails}
               selectedShipmentId={selectedShipment?.shipment_id}
               loading={loading}
               error={error}
@@ -299,6 +313,14 @@ export default function App() {
       <DelayPredictorModal
         isOpen={isSimulatorOpen}
         onClose={() => setIsSimulatorOpen(false)}
+      />
+
+      {/* Interactive Shipment Details Modal (Day 10) */}
+      <ShipmentDetailsModal
+        isOpen={isDetailsModalOpen}
+        onClose={handleCloseShipmentDetails}
+        shipment={detailsModalShipment}
+        onSelectForPrescription={handleSelectShipment}
       />
     </div>
   );

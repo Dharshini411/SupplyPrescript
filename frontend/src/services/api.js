@@ -269,7 +269,41 @@ export function normalizeShipment(raw, index = 0, sampleFallbacks = initialShipm
     ];
   }
 
+  // 9. Resolve optional financial and schedule fields (sales, profit, scheduled/actual days)
+  const sales =
+    raw.sales ??
+    raw.Sales ??
+    raw.order_value ??
+    raw.orderValue ??
+    sampleMatch?.sales ??
+    sampleMatch?.order_value ??
+    order_value;
+
+  const profit =
+    raw.profit ??
+    raw.benefit_per_order ??
+    raw.order_profit_per_order ??
+    raw['Benefit per order'] ??
+    raw['Order Profit Per Order'] ??
+    sampleMatch?.profit ??
+    null;
+
+  const scheduled_shipping_days =
+    raw.scheduled_shipping_days ??
+    raw.expected_delivery_days ??
+    raw['Days for shipment (scheduled)'] ??
+    sampleMatch?.expected_delivery_days ??
+    expected_delivery_days;
+
+  const actual_shipping_days =
+    raw.actual_shipping_days ??
+    raw.days_in_transit ??
+    raw['Days for shipping (real)'] ??
+    sampleMatch?.days_in_transit ??
+    days_in_transit;
+
   return {
+    ...raw,
     shipment_id,
     order_id,
     product,
@@ -286,7 +320,11 @@ export function normalizeShipment(raw, index = 0, sampleFallbacks = initialShipm
     delay_risk,
     delay_probability,
     status,
-    prescriptive_options
+    prescriptive_options,
+    sales,
+    profit,
+    scheduled_shipping_days,
+    actual_shipping_days
   };
 }
 
