@@ -9,7 +9,10 @@ Steps included so far:
   3. Add delay_days and flag cancelled and fraud orders
   4. Combine order items into one row per order
   5. Run data quality checks (the script stops if any check fails)
+  6. Write the clean order table to data/clean/shipments_clean.csv
 """
+
+from pathlib import Path
 
 import pandas as pd
 
@@ -139,6 +142,28 @@ def run_checks(items, orders):
     return passed
 
 
+DEFAULT_OUTDIR = Path("data/clean")
+
+# Column order of the clean table
+CLEAN_COLUMNS = [
+    "order_id", "order_date", "ship_date", "customer_id", "customer_segment",
+    "market", "order_region", "order_country", "order_state", "order_city",
+    "shipping_mode", "scheduled_days", "real_days", "delay_days",
+    "delivery_status", "late_delivery", "order_status",
+    "n_items", "total_quantity", "total_sales", "total_discount",
+    "total_order_value", "total_profit", "is_cancelled_or_fraud",
+]
+
+
+def write_clean(orders, outdir):
+    """Write the clean order table (one row per order, cancelled orders flagged)."""
+    outdir.mkdir(parents=True, exist_ok=True)
+    clean = orders[CLEAN_COLUMNS]
+    path = outdir / "shipments_clean.csv"
+    clean.to_csv(path, index=False, lineterminator="\n")  # same file on every computer
+    return clean, path
+
+
 def main():
     raw = load_raw(DEFAULT_INPUT)
     items = select_columns(raw)
@@ -146,6 +171,7 @@ def main():
     items = flag_cancelled_orders(add_delay_days(parse_dates(items)))
     orders = build_orders(items)
     passed = run_checks(items, orders)
+    clean, path = write_clean(orders, DEFAULT_OUTDIR)
 
     shipped = orders[orders["is_cancelled_or_fraud"] == 0]
     print(f"Kept {kept_columns} of {raw.shape[1]} columns, {len(items):,} item rows")
@@ -156,6 +182,8 @@ def main():
     print(f"\nQuality checks passed: {len(passed)}")
     for name in passed:
         print(f"  [ok] {name}")
+
+    print(f"\nWrote {path.as_posix()}: {len(clean):,} rows, {clean.shape[1]} columns")
 
 
 if __name__ == "__main__":
