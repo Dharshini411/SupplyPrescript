@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Clock,
   DollarSign,
@@ -13,14 +13,18 @@ import {
   ArrowRight,
   CheckCircle2,
   Zap,
-  ChevronRight
+  ChevronRight,
+  Radio,
+  Database,
+  RefreshCw
 } from 'lucide-react';
+import { apiService } from '../services/api';
 
 export default function RecommendationComparator({ shipment, onOpenDecisionModal }) {
   // Safe extraction of options or dynamic fallback
-  const getOptions = (s) => {
+  const getInitialOptions = (s) => {
     if (!s) return [];
-    if (s.prescriptive_options && s.prescriptive_options.length > 0) {
+    if (Array.isArray(s.prescriptive_options) && s.prescriptive_options.length > 0) {
       return s.prescriptive_options;
     }
     const baseCost = s.shipping_cost || 3000;
@@ -66,23 +70,78 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
     ];
   };
 
-  const options = getOptions(shipment);
-
   const getRecommendedOptionId = (opts) => {
+    if (!Array.isArray(opts) || opts.length === 0) return 'secondary_supplier';
     const rec = opts.find((o) => o.recommended);
     return rec ? rec.id : opts[0]?.id || 'secondary_supplier';
   };
 
-  const [prevShipmentId, setPrevShipmentId] = useState(shipment?.shipment_id);
+  const [options, setOptions] = useState(() => getInitialOptions(shipment));
+  const [optionsSource, setOptionsSource] = useState('fallback');
+  const [loadingOptions, setLoadingOptions] = useState(false);
   const [selectedOptionId, setSelectedOptionId] = useState(() =>
     getRecommendedOptionId(options)
   );
 
-  // Synchronize selection during render when the active shipment changes
-  if (shipment && shipment.shipment_id !== prevShipmentId) {
-    setPrevShipmentId(shipment.shipment_id);
-    setSelectedOptionId(getRecommendedOptionId(options));
-  }
+  // Manual refresh handler for recommendations
+  const handleRefreshRecommendations = useCallback(async () => {
+    if (!shipment) return;
+    setLoadingOptions(true);
+    try {
+      const res = await apiService.getRecommendations(shipment);
+      if (res && Array.isArray(res.data) && res.data.length > 0) {
+        setOptions(res.data);
+        setOptionsSource(res.source || 'fallback');
+        setSelectedOptionId(getRecommendedOptionId(res.data));
+      }
+    } catch (err) {
+      console.error('Error querying /recommendations:', err);
+    } finally {
+      setLoadingOptions(false);
+    }
+  }, [shipment]);
+
+  // Synchronize options with backend POST /recommendations when shipment changes
+  useEffect(() => {
+    if (!shipment) return;
+
+    let isCancelled = false;
+
+    // Use queueMicrotask so setState inside effect does not trigger synchronous cascade render
+    queueMicrotask(async () => {
+      if (isCancelled) return;
+      setLoadingOptions(true);
+      try {
+        const res = await apiService.getRecommendations(shipment);
+        if (isCancelled) return;
+        if (res && Array.isArray(res.data) && res.data.length > 0) {
+          setOptions(res.data);
+          setOptionsSource(res.source || 'fallback');
+          setSelectedOptionId(getRecommendedOptionId(res.data));
+        } else {
+          const fallback = getInitialOptions(shipment);
+          setOptions(fallback);
+          setOptionsSource('fallback');
+          setSelectedOptionId(getRecommendedOptionId(fallback));
+        }
+      } catch (err) {
+        if (isCancelled) return;
+        console.error('Error querying /recommendations:', err);
+        const fallback = getInitialOptions(shipment);
+        setOptions(fallback);
+        setOptionsSource('fallback');
+        setSelectedOptionId(getRecommendedOptionId(fallback));
+      } finally {
+        if (!isCancelled) {
+          setLoadingOptions(false);
+        }
+      }
+    });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [shipment]);
 
   if (!shipment) {
     return (
@@ -160,6 +219,24 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
             >
               {shipment.delay_risk || 'Low'} Delay Risk
             </span>
+
+            {optionsSource === 'backend' ? (
+              <span
+                className="source-indicator source-backend"
+                title="Sourced from live FastAPI backend POST /recommendations"
+              >
+                <Radio size={11} className="pulse" />
+                <span>FastAPI Live (/recommendations)</span>
+              </span>
+            ) : (
+              <span
+                className="source-indicator source-fallback"
+                title="Operating with verified DataCo prescriptive mitigation model"
+              >
+                <Database size={11} />
+                <span>Prescriptive Engine</span>
+              </span>
+            )}
           </div>
           <h2 className="banner-title">{shipment.product || 'Shipment Goods'}</h2>
           <div className="banner-subtext">
@@ -178,6 +255,22 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
             <span className="stat-label">Expected SLA</span>
             <span className="stat-val">{shipment.expected_delivery_days ?? 14} days</span>
           </div>
+          {(() => {
+            const expected = shipment.expected_delivery_days ?? 14;
+            const elapsed = shipment.days_in_transit ?? 0;
+            const remaining = Math.max(0, expected - elapsed);
+            const isOverdue = elapsed > expected;
+            const overdueDays = elapsed - expected;
+
+            return (
+              <div className="banner-stat-box">
+                <span className="stat-label">Estimated Remaining</span>
+                <span className={`stat-val ${isOverdue ? 'text-rose font-bold' : 'text-cyan font-bold'}`}>
+                  {isOverdue ? `Overdue (+${overdueDays}d)` : `${remaining} days`}
+                </span>
+              </div>
+            );
+          })()}
           <div className="banner-stat-box">
             <span className="stat-label">Baseline Shipping</span>
             <span className="stat-val">${(shipment.shipping_cost ?? 3000).toLocaleString()}</span>
@@ -193,7 +286,25 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
             Evaluate and select AI-prescribed intervention actions to recover SLA compliance and mitigate total supply-chain risk.
           </p>
         </div>
+        <button
+          id="btn-refresh-recommendations"
+          type="button"
+          className="btn btn-xs btn-outline-cyan"
+          onClick={handleRefreshRecommendations}
+          disabled={loadingOptions}
+          title="Query FastAPI POST /recommendations endpoint"
+        >
+          <RefreshCw size={12} className={loadingOptions ? 'spin' : ''} />
+          <span>{loadingOptions ? 'Evaluating...' : 'Refresh Prescriptions'}</span>
+        </button>
       </div>
+
+      {/* Loading indicator bar */}
+      {loadingOptions && (
+        <div className="table-loading-bar-track mb-4" aria-hidden="true" title="Fetching recommendations from backend...">
+          <div className="table-loading-bar-fill" />
+        </div>
+      )}
 
       {/* 3-Column Prescriptive Option Cards */}
       <div className="options-grid">
