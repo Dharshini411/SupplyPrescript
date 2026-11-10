@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Sliders, Play, AlertTriangle, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { X, Sliders, Play, AlertTriangle, ShieldCheck, ShieldAlert, RefreshCw } from 'lucide-react';
 import { apiService } from '../services/api';
 
 export default function DelayPredictorModal({ isOpen, onClose }) {
@@ -7,17 +7,27 @@ export default function DelayPredictorModal({ isOpen, onClose }) {
   const [daysElapsed, setDaysElapsed] = useState(12);
   const [prediction, setPrediction] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState(null);
 
   if (!isOpen) return null;
 
   const handlePredict = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setErrorMsg(null);
     try {
       const result = await apiService.predictDelay(expectedDays, daysElapsed);
-      setPrediction(result);
-    } catch (err) {
-      console.error(err);
+      if (result && !result.success && !result.delay_risk) {
+        setPrediction(null);
+        setErrorMsg(result.error || 'Unable to compute delay prediction.');
+      } else {
+        setPrediction(result);
+        if (result?.error) {
+          setErrorMsg(result.error);
+        }
+      }
+    } catch {
+      setErrorMsg('An unexpected error occurred while contacting the prediction service.');
     } finally {
       setLoading(false);
     }
@@ -83,10 +93,18 @@ export default function DelayPredictorModal({ isOpen, onClose }) {
             className="btn btn-primary w-full"
             disabled={loading}
           >
-            <Play size={16} />
+            {loading ? <RefreshCw size={16} className="spin" /> : <Play size={16} />}
             <span>{loading ? 'Evaluating Model...' : 'Run Delay Prediction'}</span>
           </button>
         </form>
+
+        {/* Friendly Error or Fallback Notice */}
+        {errorMsg && (
+          <div className="prediction-notice-banner" role="alert">
+            <AlertTriangle size={15} className="text-amber" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
 
         {/* Prediction Results */}
         {prediction && (

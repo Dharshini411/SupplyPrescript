@@ -604,7 +604,7 @@ export default function ShipmentTable({
               <span className="notice-badge">Offline Fallback Active</span>
             </div>
             <p className="notice-text">
-              Could not establish connection to the backend API at <code className="endpoint-code">http://localhost:8000/shipments</code> ({error}).
+              Could not reach the backend shipments endpoint ({error}).
               The dashboard is seamlessly operating with verified DataCo fallback sample data ({shipments.length} active shipments).
               All risk predictions, search, risk filters, prescriptive trade-offs, and decisions remain fully functional.
             </p>
@@ -906,7 +906,7 @@ export default function ShipmentTable({
                             {s.category || 'Standard Goods'}
                           </span>
                           <span className="view-details-hint" aria-hidden="true">
-                            View Details →
+                            Predict & Details →
                           </span>
                         </div>
                       </div>
@@ -1048,6 +1048,14 @@ export default function ShipmentTable({
                             </div>
                           </div>
                         )}
+                        {s.prediction_message && (
+                          <span
+                            className="row-prediction-msg"
+                            title={s.prediction_message}
+                          >
+                            {s.prediction_message}
+                          </span>
+                        )}
                       </div>
                     </td>
 
@@ -1071,26 +1079,43 @@ export default function ShipmentTable({
                       </div>
                     </td>
 
-                    {/* Action Button */}
+                    {/* Action Buttons */}
                     <td data-label="Prescriptive Action" className="text-right">
-                      <button
-                        id={`btn-prescribe-${sId}`}
-                        className={`btn btn-sm ${
-                          isSelected ? 'btn-purple active-prescribe' : 'btn-outline-cyan'
-                        }`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectShipment(s);
-                        }}
-                        title={
-                          isSelected
-                            ? 'Selected for prescriptive trade-off analysis'
-                            : 'Analyze prescriptive options'
-                        }
-                      >
-                        <Zap size={14} className={isSelected ? 'text-cyan' : ''} />
-                        <span>{isSelected ? 'Active' : 'Prescribe'}</span>
-                      </button>
+                      <div className="row-action-btns">
+                        {onViewDetails && (
+                          <button
+                            id={`btn-predict-row-${sId}`}
+                            type="button"
+                            className="btn btn-xs btn-row-predict"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onViewDetails(s);
+                            }}
+                            title="Run live delay prediction & view details"
+                          >
+                            <Activity size={12} />
+                            <span>Predict</span>
+                          </button>
+                        )}
+                        <button
+                          id={`btn-prescribe-${sId}`}
+                          className={`btn btn-sm ${
+                            isSelected ? 'btn-purple active-prescribe' : 'btn-outline-cyan'
+                          }`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectShipment(s);
+                          }}
+                          title={
+                            isSelected
+                              ? 'Selected for prescriptive trade-off analysis'
+                              : 'Analyze prescriptive options'
+                          }
+                        >
+                          <Zap size={14} className={isSelected ? 'text-cyan' : ''} />
+                          <span>{isSelected ? 'Active' : 'Prescribe'}</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

@@ -11,7 +11,6 @@ export const API_BASE_URL =
   'http://127.0.0.1:8000';
 
 // Local storage keys for persistent offline store
-const STORAGE_KEY_SHIPMENTS = 'supplyprescript_shipments';
 const STORAGE_KEY_DECISIONS = 'supplyprescript_decisions';
 const STORAGE_KEY_OUTCOMES = 'supplyprescript_outcomes';
 
@@ -332,22 +331,101 @@ export function normalizeShipment(raw, index = 0, sampleFallbacks = initialShipm
   };
 }
 
+function shouldUseProxy() {
+  if (typeof window === 'undefined') return false;
+  const host = window.location?.hostname;
+  const isLocalOrigin = host === 'localhost' || host === '127.0.0.1';
+  let targetIsLocal = false;
+  try {
+    const parsed = new URL(API_BASE_URL);
+    targetIsLocal = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost';
+  } catch {
+    targetIsLocal = false;
+  }
+  return isLocalOrigin && targetIsLocal;
+}
+
+/**
+ * Unified fetch wrapper for FastAPI endpoints.
+ * Uses the same-origin `/api` Vite proxy on localhost to avoid cross-origin (CORS) blocks
+ * when the backend does not expose CORS headers, with direct URL fallback outside Vite proxy.
+ */
+async function apiFetch(endpoint, { timeoutMs = 4500, ...fetchOptions } = {}) {
+  const normalizedPath = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  const directUrl = `${API_BASE_URL.replace(/\/+$/, '')}${normalizedPath}`;
+  const useProxy = shouldUseProxy();
+  const targetUrl = useProxy ? `/api${normalizedPath}` : directUrl;
+
+  let res;
+  try {
+    res = await fetch(targetUrl, {
+      ...fetchOptions,
+      signal: fetchOptions.signal || AbortSignal.timeout(timeoutMs)
+    });
+  } catch (err) {
+    if (err.name === 'TimeoutError' || err.name === 'AbortError') {
+      throw new Error(`Request timed out contacting ${API_BASE_URL}${normalizedPath}`);
+    }
+    throw new Error(
+      `${err.message || 'Network error'} — unable to reach ${API_BASE_URL}${normalizedPath}`
+    );
+  }
+
+  // If Vite proxy path is not mounted (e.g. static file host returning HTML or non-JSON 404), retry direct backend URL
+  const contentType = res.headers.get('content-type') || '';
+  if (
+    useProxy &&
+    !contentType.includes('application/json') &&
+    (res.status === 404 || contentType.includes('text/html'))
+  ) {
+    try {
+      res = await fetch(directUrl, {
+        ...fetchOptions,
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+    } catch (directErr) {
+      if (directErr.name === 'TimeoutError' || directErr.name === 'AbortError') {
+        throw new Error(`Request timed out contacting ${directUrl}`);
+      }
+      throw new Error(
+        `${directErr.message || 'Failed to fetch'} (backend at ${directUrl} unreachable or blocked by CORS)`
+      );
+    }
+  }
+
+  // Detect Vite proxy connection refusal (500/502/504 with non-JSON error text)
+  const finalContentType = res.headers.get('content-type') || '';
+  if (useProxy && res.status >= 500 && !finalContentType.includes('application/json')) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(
+      `Backend server unreachable at ${API_BASE_URL} (HTTP ${res.status}${errText ? `: ${errText.slice(0, 120)}` : ''})`
+    );
+  }
+
+  return res;
+}
+
 export const apiService = {
-  // Check backend health
+  // Check backend health via GET /health
   async checkBackendHealth() {
     try {
-      const res = await fetch(`${API_BASE_URL}/health`, {
+      const res = await apiFetch('/health', {
         method: 'GET',
         headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(2000)
+        timeoutMs: 3500
       });
-      if (res.ok) {
-        const data = await res.json().catch(() => ({ status: 'ok' }));
-        return { isOnline: true, data, url: API_BASE_URL };
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = await res.json();
+        return { isOnline: true, data, error: null };
       }
-      return { isOnline: false, error: `HTTP ${res.status}`, url: API_BASE_URL };
+      const errJson = contentType.includes('application/json')
+        ? await res.json().catch(() => ({}))
+        : {};
+      const detail = errJson.detail || errJson.error || `HTTP ${res.status} (${res.statusText || 'Error'})`;
+      return { isOnline: false, error: detail };
     } catch (err) {
-      return { isOnline: false, error: err.message, url: API_BASE_URL };
+      return { isOnline: false, error: err.message || 'Backend health check failed' };
     }
   },
 
@@ -357,32 +435,32 @@ export const apiService = {
     let statusCode = null;
 
     try {
-      const res = await fetch(`${API_BASE_URL}/shipments`, {
+      const res = await apiFetch('/shipments', {
         method: 'GET',
         headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(3000)
+        timeoutMs: 5000
       });
 
       statusCode = res.status;
+      const contentType = res.headers.get('content-type') || '';
 
-      if (res.ok) {
+      if (res.ok && contentType.includes('application/json')) {
         const json = await res.json();
         // Support array directly, { shipments: [...] }, { data: [...] }, { data: { shipments: [...] } }, { items: [...] }, or { result: [...] }
         const rawList = Array.isArray(json)
           ? json
           : (json.shipments || json.data?.shipments || json.data || json.items || json.result || []);
 
-        if (Array.isArray(rawList) && rawList.length > 0) {
-          const sampleList = getLocalData(STORAGE_KEY_SHIPMENTS, initialShipments);
+        if (Array.isArray(rawList)) {
           const normalized = rawList.map((item, idx) =>
-            normalizeShipment(item, idx, sampleList)
+            normalizeShipment(item, idx, initialShipments)
           );
 
           // Proactively synchronize live delay predictions via POST /predict-delay
           await Promise.allSettled(
             normalized.map(async (shipment) => {
               try {
-                const predRes = await fetch(`${API_BASE_URL}/predict-delay`, {
+                const predRes = await apiFetch('/predict-delay', {
                   method: 'POST',
                   headers: {
                     'Content-Type': 'application/json',
@@ -392,12 +470,13 @@ export const apiService = {
                     expected_delivery_days: Number(shipment.expected_delivery_days || 14),
                     days_in_transit: Number(shipment.days_in_transit || 0)
                   }),
-                  signal: AbortSignal.timeout(2000)
+                  timeoutMs: 3000
                 });
                 if (predRes.ok) {
                   const predData = await predRes.json();
                   if (predData.delay_risk) {
                     shipment.delay_risk = predData.delay_risk;
+                    shipment.prediction_source = 'backend';
                     if (predData.message) {
                       shipment.prediction_message = predData.message;
                     }
@@ -414,13 +493,11 @@ export const apiService = {
                   }
                 }
               } catch {
-                // If individual delay prediction call times out, keep baseline calculation
+                // If individual delay prediction call fails, keep baseline calculation
               }
             })
           );
 
-          // Persist latest verified backend data to local cache
-          setLocalData(STORAGE_KEY_SHIPMENTS, normalized);
           return {
             success: true,
             source: 'backend',
@@ -429,22 +506,20 @@ export const apiService = {
             statusCode
           };
         }
+
+        fetchError = 'Received unexpected data format from GET /shipments';
       } else {
-        fetchError = `Backend returned HTTP ${res.status} (${res.statusText || 'Error'})`;
+        const errJson = contentType.includes('application/json')
+          ? await res.json().catch(() => ({}))
+          : {};
+        fetchError = errJson.detail || errJson.error || `GET /shipments returned HTTP ${res.status}`;
       }
     } catch (err) {
-      if (err.name === 'TimeoutError') {
-        fetchError = `Connection timed out (backend not responding at ${API_BASE_URL})`;
-      } else if (err.message && (err.message.includes('Failed to fetch') || err.message.includes('NetworkError') || err.message.includes('Load failed'))) {
-        fetchError = `FastAPI server offline at ${API_BASE_URL} (Connection refused)`;
-      } else {
-        fetchError = err.message || 'Unable to reach FastAPI backend';
-      }
+      fetchError = err.message || `Unable to reach backend at ${API_BASE_URL}/shipments`;
     }
 
-    // Seamless offline fallback to sample dataset
-    const fallbackList = getLocalData(STORAGE_KEY_SHIPMENTS, initialShipments);
-    const normalizedFallback = fallbackList.map((item, idx) =>
+    // Fallback sample data only when the backend is unavailable
+    const normalizedFallback = initialShipments.map((item, idx) =>
       normalizeShipment(item, idx, initialShipments)
     );
 
@@ -462,21 +537,41 @@ export const apiService = {
     const expected = Number(expectedDeliveryDays);
     const elapsed = Number(daysInTransit);
 
+    if (!Number.isFinite(expected) || !Number.isFinite(elapsed) || expected <= 0 || elapsed < 0) {
+      return {
+        source: 'validation',
+        success: false,
+        error: 'Please enter valid positive expected delivery days and non-negative transit days.'
+      };
+    }
+
+    let apiError = null;
+
     try {
-      const res = await fetch(`${API_BASE_URL}/predict-delay`, {
+      const res = await apiFetch('/predict-delay', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json'
         },
         body: JSON.stringify({
-          expected_delivery_days: expected,
-          days_in_transit: elapsed
+          expected_delivery_days: Math.round(expected),
+          days_in_transit: Math.round(elapsed)
         }),
-        signal: AbortSignal.timeout(3000)
+        timeoutMs: 3500
       });
-      if (res.ok) {
+
+      const contentType = res.headers.get('content-type') || '';
+
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
+        if (data.error) {
+          return {
+            source: 'backend',
+            success: false,
+            error: data.error
+          };
+        }
         const risk = data.delay_risk || (elapsed >= expected ? 'High' : elapsed >= expected * 0.75 ? 'Medium' : 'Low');
         const prob =
           risk === 'High'
@@ -488,24 +583,39 @@ export const apiService = {
         return {
           source: 'backend',
           success: true,
+          error: null,
           expected_delivery_days: data.expected_delivery_days ?? expected,
           days_in_transit: data.days_in_transit ?? elapsed,
           delay_risk: risk,
           delay_probability: prob,
-          message: data.message || 'Evaluated by FastAPI /predict-delay model'
+          message: data.message || 'Evaluated by backend delay prediction service'
         };
+      } else {
+        const errJson = contentType.includes('application/json')
+          ? await res.json().catch(() => ({}))
+          : {};
+        const detail = errJson.detail || errJson.error || errJson.message;
+        if (res.status === 400 || res.status === 422) {
+          return {
+            source: 'backend',
+            success: false,
+            error: detail || 'Invalid delivery day parameters provided.'
+          };
+        }
+        apiError = detail || `Prediction service returned status ${res.status}`;
       }
-    } catch {
-      // Fallback to local rule engine
+    } catch (err) {
+      apiError = err.message || 'Prediction backend unavailable — displaying offline risk estimate.';
     }
 
+    // Offline fallback calculation when backend is unreachable
     let risk = 'Low';
     let message = 'Shipment is currently within its expected delivery time';
     let probability = Math.min(95, Math.max(10, Math.round((elapsed / (expected || 1)) * 70)));
 
     if (elapsed >= expected) {
       risk = 'High';
-      message = 'Shipment may be delayed / Deadline exceeded';
+      message = 'Shipment may be delayed';
       probability = Math.min(98, 85 + (elapsed - expected) * 5);
     } else if (elapsed >= expected * 0.75) {
       risk = 'Medium';
@@ -515,7 +625,8 @@ export const apiService = {
 
     return {
       source: 'local',
-      success: true,
+      success: false,
+      error: apiError,
       expected_delivery_days: expected,
       days_in_transit: elapsed,
       delay_risk: risk,
@@ -545,17 +656,18 @@ export const apiService = {
     };
 
     try {
-      const res = await fetch(`${API_BASE_URL}/recommendations`, {
+      const res = await apiFetch('/recommendations', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json'
         },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(3000)
+        timeoutMs: 3500
       });
 
-      if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const json = await res.json();
         const rawOptions = Array.isArray(json)
           ? json
@@ -653,13 +765,17 @@ export const apiService = {
     };
 
     try {
-      const res = await fetch(`${API_BASE_URL}/decisions`, {
+      const res = await apiFetch('/decisions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(2500)
+        timeoutMs: 3500
       });
-      if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
         return { success: true, source: 'backend', decision: data.decision };
       }
@@ -687,11 +803,13 @@ export const apiService = {
   // Get decisions history
   async getDecisions() {
     try {
-      const res = await fetch(`${API_BASE_URL}/decisions`, {
+      const res = await apiFetch('/decisions', {
         method: 'GET',
-        signal: AbortSignal.timeout(2500)
+        headers: { Accept: 'application/json' },
+        timeoutMs: 3500
       });
-      if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
         return { source: 'backend', data: data.decisions || [] };
       }
@@ -712,13 +830,17 @@ export const apiService = {
     };
 
     try {
-      const res = await fetch(`${API_BASE_URL}/outcomes`, {
+      const res = await apiFetch('/outcomes', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(2500)
+        timeoutMs: 3500
       });
-      if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
         return { success: true, source: 'backend', outcome: data.outcome };
       }
@@ -739,11 +861,13 @@ export const apiService = {
   // Get outcomes
   async getOutcomes() {
     try {
-      const res = await fetch(`${API_BASE_URL}/outcomes`, {
+      const res = await apiFetch('/outcomes', {
         method: 'GET',
-        signal: AbortSignal.timeout(2500)
+        headers: { Accept: 'application/json' },
+        timeoutMs: 3500
       });
-      if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
         return { source: 'backend', data: data.outcomes || [] };
       }

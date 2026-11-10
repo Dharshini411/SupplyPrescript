@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   X,
   Package,
@@ -17,8 +17,13 @@ import {
   Boxes,
   Plane,
   Ship,
-  FileText
+  FileText,
+  RefreshCw,
+  Radio,
+  Database,
+  Activity
 } from 'lucide-react';
+import { apiService } from '../services/api';
 
 export default function ShipmentDetailsModal({
   isOpen,
@@ -26,6 +31,61 @@ export default function ShipmentDetailsModal({
   shipment,
   onSelectForPrescription
 }) {
+  const [predictionData, setPredictionData] = useState(null);
+  const [loadingPrediction, setLoadingPrediction] = useState(false);
+  const [predictionError, setPredictionError] = useState(null);
+
+  const runLivePrediction = useCallback(async (targetShipment) => {
+    if (!targetShipment) return;
+    const expected = Number(
+      targetShipment.scheduled_shipping_days ??
+      targetShipment.expected_delivery_days ??
+      targetShipment['Days for shipment (scheduled)'] ??
+      14
+    );
+    const elapsed = Number(
+      targetShipment.actual_shipping_days ??
+      targetShipment.days_in_transit ??
+      targetShipment['Days for shipping (real)'] ??
+      0
+    );
+
+    setLoadingPrediction(true);
+    setPredictionError(null);
+
+    try {
+      const res = await apiService.predictDelay(expected, elapsed);
+      if (res && !res.success && !res.delay_risk) {
+        setPredictionData(null);
+        setPredictionError(res.error || 'Unable to compute delay prediction.');
+      } else {
+        setPredictionData(res);
+        if (res?.error) {
+          setPredictionError(res.error);
+        }
+      }
+    } catch {
+      setPredictionError('Unable to reach the delay prediction service.');
+    } finally {
+      setLoadingPrediction(false);
+    }
+  }, []);
+
+  // Automatically fetch individual delay prediction when modal opens for a shipment
+  useEffect(() => {
+    if (!isOpen || !shipment) return;
+    let isCancelled = false;
+
+    queueMicrotask(async () => {
+      if (isCancelled) return;
+      await runLivePrediction(shipment);
+    });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [isOpen, shipment, runLivePrediction]);
+
   // Close on Escape key press
   useEffect(() => {
     if (!isOpen) return;
@@ -65,8 +125,10 @@ export default function ShipmentDetailsModal({
     shipment.days_in_transit ??
     shipment['Days for shipping (real)'];
 
-  const delayRisk = shipment.delay_risk;
-  const delayProbability = shipment.delay_probability;
+  const delayRisk = predictionData?.delay_risk ?? shipment.delay_risk;
+  const delayProbability = predictionData?.delay_probability ?? shipment.delay_probability;
+  const predictionMessage = predictionData?.message ?? shipment.prediction_message;
+  const predictionSource = predictionData?.source ?? shipment.prediction_source ?? 'local';
 
   const sales =
     shipment.sales ??
@@ -219,6 +281,88 @@ export default function ShipmentDetailsModal({
 
         {/* Modal Body / Information Grid */}
         <div className="shipment-details-body">
+          {/* Live Delay Prediction Insight (POST /predict-delay) */}
+          <div className="details-prediction-panel" id="shipment-prediction-panel">
+            <div className="prediction-panel-header">
+              <div className="prediction-panel-title-group">
+                <Activity size={15} className="text-cyan" />
+                <span className="prediction-panel-title">Live Delay Prediction</span>
+                {predictionSource === 'backend' ? (
+                  <span
+                    className="source-indicator source-backend"
+                    title="Evaluated by FastAPI POST /predict-delay endpoint"
+                  >
+                    <Radio size={10} className="pulse" />
+                    <span>FastAPI Live</span>
+                  </span>
+                ) : (
+                  <span
+                    className="source-indicator source-fallback"
+                    title="Using offline risk model fallback"
+                  >
+                    <Database size={10} />
+                    <span>Offline Estimate</span>
+                  </span>
+                )}
+              </div>
+
+              <button
+                id="btn-recheck-prediction"
+                type="button"
+                className="btn btn-xs btn-outline-cyan"
+                onClick={() => runLivePrediction(shipment)}
+                disabled={loadingPrediction}
+                title="Run delay prediction via POST /predict-delay"
+              >
+                <RefreshCw size={12} className={loadingPrediction ? 'spin' : ''} />
+                <span>{loadingPrediction ? 'Predicting...' : 'Run Prediction'}</span>
+              </button>
+            </div>
+
+            {loadingPrediction ? (
+              <div className="prediction-loading-row" role="status" aria-live="polite">
+                <RefreshCw size={15} className="spin text-cyan" />
+                <span>Evaluating delay prediction for Shipment #{shipmentId}...</span>
+              </div>
+            ) : (
+              <>
+                {predictionError && (
+                  <div className="prediction-notice-banner" role="alert">
+                    <AlertTriangle size={14} className="text-amber" />
+                    <span>{predictionError}</span>
+                  </div>
+                )}
+
+                {delayRisk && (
+                  <div className="prediction-panel-result">
+                    <span
+                      className={`badge ${
+                        String(delayRisk).toLowerCase() === 'high'
+                          ? 'badge-risk-high'
+                          : String(delayRisk).toLowerCase() === 'medium'
+                          ? 'badge-risk-medium'
+                          : 'badge-risk-low'
+                      }`}
+                    >
+                      {String(delayRisk).toLowerCase() === 'high' ? (
+                        <ShieldAlert size={12} className="badge-icon" />
+                      ) : String(delayRisk).toLowerCase() === 'medium' ? (
+                        <Clock size={12} className="badge-icon" />
+                      ) : (
+                        <ShieldCheck size={12} className="badge-icon" />
+                      )}
+                      <span>{delayRisk} Risk</span>
+                    </span>
+
+                    <p className="prediction-panel-message">
+                      {predictionMessage || 'No prediction message available.'}
+                    </p>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
           {/* Section 1: Core Shipment & Order Identifiers */}
           <div className="details-section">
             <h4 className="details-section-title">

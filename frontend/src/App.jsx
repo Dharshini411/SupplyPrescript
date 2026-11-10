@@ -51,7 +51,7 @@ export default function App() {
       const list = shipmentRes.data || [];
       setShipments(list);
       setDataSource(shipmentRes.source || 'fallback');
-      setError(shipmentRes.error || null);
+      setError(shipmentRes.error || (!health.isOnline ? health.error : null));
       setLastRefreshedAt(new Date());
 
       setDecisions(decisionRes.data || []);
@@ -95,7 +95,7 @@ export default function App() {
         const list = shipmentRes.data || [];
         setShipments(list);
         setDataSource(shipmentRes.source || 'fallback');
-        setError(shipmentRes.error || null);
+        setError(shipmentRes.error || (!health.isOnline ? health.error : null));
         setLastRefreshedAt(new Date());
 
         setDecisions(decisionRes.data || []);
@@ -175,7 +175,14 @@ export default function App() {
         {/* API Connection Status & Dashboard Data Refresh Bar */}
         <div className="glass-panel dashboard-status-bar" id="api-connection-status-bar">
           <div className="status-bar-left">
-            <div className={`connection-status-pill ${backendStatus.isOnline ? 'status-online' : 'status-standalone'}`}>
+            <div
+              className={`connection-status-pill ${backendStatus.isOnline ? 'status-online' : 'status-standalone'}`}
+              title={
+                backendStatus.isOnline
+                  ? `FastAPI /health connected (${backendStatus.data?.status || 'healthy'})`
+                  : backendStatus.error || 'FastAPI backend unreachable'
+              }
+            >
               <span className={`status-indicator-dot ${backendStatus.isOnline ? 'dot-pulse-online' : 'dot-standalone'}`} />
               <span className="status-indicator-text">
                 {loading
