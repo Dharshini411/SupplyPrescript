@@ -80,3 +80,22 @@ Successfully tested `POST /outcomes`.
 ## 7. Conclusion
 
 The tested backend endpoints successfully handled health checks, delay-risk prediction, recommendation generation, manager decision recording, and shipment outcome recording.
+
+## 6. Decision Evaluation Testing
+
+Successfully tested `GET /decisions/{decision_id}/evaluation`.
+
+**Test input:**
+- Decision ID: 4
+
+**Observed result:**
+- Selected option: Air freight
+- Estimated cost: ₹12,500
+- Actual cost: ₹13,000
+- Cost difference: ₹500
+- Percentage difference: 4%
+- Cost status: Over budget
+- Actual delivery time: 10 days
+
+**Result:** Passed. The API successfully compared the estimated decision cost with the recorded actual outcome.
+
