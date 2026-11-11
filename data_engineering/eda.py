@@ -5,6 +5,7 @@ Reads data/clean/shipments_clean.csv (made by prepare_data.py). It does not chan
 
 Steps included so far:
   1. Late vs on-time balance of shipped orders
+  2. Late rate by shipping mode
 """
 
 from pathlib import Path
@@ -45,10 +46,33 @@ def show_balance(shipped):
     print(f"\nAlways predicting 'late' would already be right {late / total:.1%} of the time.")
 
 
+def show_by_shipping_mode(shipped):
+    """Late rate for each shipping mode, next to the promised and the actual days."""
+    table = (
+        shipped.groupby("shipping_mode")
+        .agg(
+            orders=("order_id", "count"),
+            scheduled_days=("scheduled_days", "mean"),
+            real_days=("real_days", "mean"),
+            late_rate=("late_delivery", "mean"),
+        )
+        .sort_values("late_rate", ascending=False)
+    )
+    print(f"{'shipping mode':<16} {'orders':>7} {'promised':>9} {'actual':>8} {'late':>7}")
+    for mode, row in table.iterrows():
+        print(f"{mode:<16} {int(row['orders']):>7,} {row['scheduled_days']:>9.1f} "
+              f"{row['real_days']:>8.2f} {row['late_rate']:>7.1%}")
+    print("(promised and actual are average days)")
+    print(f"\nLate rate ranges from {table['late_rate'].min():.1%} to {table['late_rate'].max():.1%} "
+          "across shipping modes.")
+
+
 def main():
     orders = load_clean()
     shipped = shipped_orders(orders)
     show_balance(shipped)
+    print()
+    show_by_shipping_mode(shipped)
 
 
 if __name__ == "__main__":
