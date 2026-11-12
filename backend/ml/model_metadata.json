@@ -1,0 +1,101 @@
+{
+  "trained_at": "2026-11-12T13:07:49.632301+00:00",
+  "dataset_rows": 180519,
+  "train_rows": 144415,
+  "test_rows": 36104,
+  "target_column": "Late_delivery_risk",
+  "numeric_features": [
+    "Days for shipment (scheduled)",
+    "Order Item Quantity",
+    "Order Item Discount Rate",
+    "Order Item Product Price",
+    "Sales",
+    "Latitude",
+    "Longitude",
+    "order_month",
+    "order_dayofweek",
+    "order_hour"
+  ],
+  "categorical_features": [
+    "Shipping Mode",
+    "Type",
+    "Customer Segment",
+    "Market",
+    "Order Region",
+    "Department Name"
+  ],
+  "excluded_leakage_and_id_columns": [
+    "Late_delivery_risk",
+    "Delivery Status",
+    "Days for shipping (real)",
+    "shipping date (DateOrders)",
+    "Order Status",
+    "Order Id",
+    "Order Item Id",
+    "Order Customer Id",
+    "Customer Id",
+    "Customer Email",
+    "Customer Fname",
+    "Customer Lname",
+    "Customer Password",
+    "Customer Street",
+    "Customer Zipcode",
+    "Order Zipcode",
+    "Order Item Cardprod Id",
+    "Product Card Id",
+    "Product Image",
+    "Product Description",
+    "Product Status"
+  ],
+  "best_model": "RandomForestClassifier",
+  "models": {
+    "LogisticRegression": {
+      "accuracy": 0.7104,
+      "precision": 0.8544,
+      "recall": 0.5688,
+      "f1_score": 0.6829,
+      "confusion_matrix": [
+        [
+          14390,
+          1918
+        ],
+        [
+          8537,
+          11259
+        ]
+      ]
+    },
+    "RandomForestClassifier": {
+      "accuracy": 0.724,
+      "precision": 0.8592,
+      "recall": 0.5939,
+      "f1_score": 0.7024,
+      "confusion_matrix": [
+        [
+          14382,
+          1926
+        ],
+        [
+          8039,
+          11757
+        ]
+      ]
+    },
+    "HistGradientBoostingClassifier": {
+      "accuracy": 0.7235,
+      "precision": 0.8569,
+      "recall": 0.5952,
+      "f1_score": 0.7024,
+      "confusion_matrix": [
+        [
+          14340,
+          1968
+        ],
+        [
+          8014,
+          11782
+        ]
+      ]
+    }
+  }
+}

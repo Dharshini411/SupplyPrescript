@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 import math
-from typing import Literal
+from typing import Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,10 +11,12 @@ from sqlalchemy.orm import Session
 
 try:
     from .database import Base, SessionLocal, engine, get_db
+    from .ml_service import predict_shipment_delay
     from .models import Decision, Outcome, Shipment
     from .seed import seed_shipments_if_empty
 except ImportError:
     from database import Base, SessionLocal, engine, get_db
+    from ml_service import predict_shipment_delay
     from models import Decision, Outcome, Shipment
     from seed import seed_shipments_if_empty
 
@@ -120,37 +122,35 @@ def get_shipments(db: Session = Depends(get_db)):
 class ShipmentPredictionRequest(BaseModel):
     expected_delivery_days: int
     days_in_transit: int
+    shipping_mode: Optional[str] = None
+    sales: Optional[float] = None
+    customer_segment: Optional[str] = None
+    market: Optional[str] = None
+    order_region: Optional[str] = None
+    department_name: Optional[str] = None
 
 
 @app.post("/predict-delay")
 def predict_delay(shipment: ShipmentPredictionRequest):
-    expected = shipment.expected_delivery_days
-    elapsed = shipment.days_in_transit
-
-    if expected <= 0 or elapsed < 0:
+    try:
+        context = {
+            "shipping_mode": shipment.shipping_mode,
+            "sales": shipment.sales,
+            "customer_segment": shipment.customer_segment,
+            "market": shipment.market,
+            "order_region": shipment.order_region,
+            "department_name": shipment.department_name,
+        }
+        return predict_shipment_delay(
+            expected_delivery_days=shipment.expected_delivery_days,
+            days_in_transit=shipment.days_in_transit,
+            shipment_context=context,
+        )
+    except ValueError as exc:
         raise HTTPException(
             status_code=400,
-            detail="Enter valid delivery days"
+            detail=str(exc),
         )
-
-    if elapsed >= expected:
-        risk = "High"
-        message = "Shipment may be delayed"
-    elif elapsed >= expected * 0.75:
-        risk = "Medium"
-        message = "Shipment is approaching its delivery deadline"
-    else:
-        risk = "Low"
-        message = (
-            "Shipment is currently within its expected delivery time"
-        )
-
-    return {
-        "expected_delivery_days": expected,
-        "days_in_transit": elapsed,
-        "delay_risk": risk,
-        "message": message
-    }
 
 
 class DecisionRequest(BaseModel):
