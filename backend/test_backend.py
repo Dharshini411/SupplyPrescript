@@ -1,6 +1,6 @@
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -241,3 +241,101 @@ def test_decisions_and_outcomes_for_sqlite_shipments(test_db):
     all_outcomes = get_outcomes(db=test_db)
     assert all_outcomes["total"] == 1
     assert all_outcomes["outcomes"][0]["notes"] == "Delivered ahead of revised SLA"
+
+
+def test_sqlite_foreign_keys_enabled():
+    with app_engine.connect() as conn:
+        fk_status = conn.execute(text("PRAGMA foreign_keys")).scalar()
+        assert fk_status == 1
+
+
+def test_nan_and_inf_cost_validation(test_db):
+    all_shipments = get_shipments(db=test_db)["shipments"]
+    valid_id = all_shipments[0]["shipment_id"]
+
+    with pytest.raises(HTTPException) as exc_nan:
+        save_decision(
+            DecisionRequest(
+                shipment_id=valid_id,
+                selected_option="air_freight",
+                estimated_cost=float("nan"),
+            ),
+            db=test_db,
+        )
+    assert exc_nan.value.status_code == 400
+
+    saved = save_decision(
+        DecisionRequest(
+            shipment_id=valid_id,
+            selected_option="air_freight",
+            estimated_cost=1200,
+        ),
+        db=test_db,
+    )
+    dec_id = saved["decision"]["decision_id"]
+
+    with pytest.raises(HTTPException) as exc_inf:
+        record_outcome(
+            OutcomeRequest(
+                decision_id=dec_id,
+                actual_cost=float("inf"),
+                actual_delivery_days=8,
+            ),
+            db=test_db,
+        )
+    assert exc_inf.value.status_code == 400
+
+
+def test_file_backed_sqlite_persistence_across_restart(tmp_path):
+    db_file = tmp_path / "persist_test.db"
+    db_url = f"sqlite:///{db_file}"
+
+    # Boot 1: initialize schema, seed shipments, write decision & outcome
+    engine_1 = create_engine(db_url, connect_args={"check_same_thread": False})
+    Session_1 = sessionmaker(autocommit=False, autoflush=False, bind=engine_1)
+    Base.metadata.create_all(bind=engine_1)
+
+    with Session_1() as db1:
+        inserted = seed_shipments_if_empty(db1)
+        assert inserted == 25
+        shipments_1 = get_shipments(db=db1)["shipments"]
+        target_id = shipments_1[0]["shipment_id"]
+
+        saved = save_decision(
+            DecisionRequest(
+                shipment_id=target_id,
+                selected_option="air_freight",
+                estimated_cost=2400,
+            ),
+            db=db1,
+        )
+        dec_id = saved["decision"]["decision_id"]
+        record_outcome(
+            OutcomeRequest(
+                decision_id=dec_id,
+                actual_cost=2350,
+                actual_delivery_days=3,
+                notes="Persistence check",
+            ),
+            db=db1,
+        )
+
+    engine_1.dispose()
+
+    # Boot 2: fresh engine & session on the same SQLite file
+    engine_2 = create_engine(db_url, connect_args={"check_same_thread": False})
+    Session_2 = sessionmaker(autocommit=False, autoflush=False, bind=engine_2)
+
+    with Session_2() as db2:
+        assert seed_shipments_if_empty(db2) == 0
+        shipments_2 = get_shipments(db=db2)
+        assert shipments_2["total"] == 25
+        decisions_2 = get_decisions(db=db2)
+        assert decisions_2["total"] == 1
+        assert decisions_2["decisions"][0]["shipment_id"] == target_id
+        outcomes_2 = get_outcomes(db=db2)
+        assert outcomes_2["total"] == 1
+        assert outcomes_2["outcomes"][0]["notes"] == "Persistence check"
+
+    engine_2.dispose()
+

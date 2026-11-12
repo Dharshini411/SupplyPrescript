@@ -1,4 +1,5 @@
 import csv
+import math
 import os
 from sqlalchemy.orm import Session
 
@@ -28,7 +29,10 @@ def _parse_float(value, default=None):
     if value is None or value == "":
         return default
     try:
-        return round(float(value), 2)
+        parsed = float(value)
+        if not math.isfinite(parsed):
+            return default
+        return round(parsed, 2)
     except (TypeError, ValueError):
         return default
 
@@ -101,7 +105,11 @@ def seed_shipments_if_empty(db: Session, csv_path: str = DEFAULT_DATASET_PATH) -
             inserted += 1
 
     if inserted > 0:
-        db.commit()
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
 
     return inserted
 

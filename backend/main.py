@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
+import math
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 try:
@@ -23,6 +25,9 @@ def init_db():
     db = SessionLocal()
     try:
         seed_shipments_if_empty(db)
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -95,15 +100,21 @@ def health_check(db: Session = Depends(get_db)):
 
 @app.get("/shipments")
 def get_shipments(db: Session = Depends(get_db)):
-    records = (
-        db.query(Shipment)
-        .order_by(Shipment.shipment_id)
-        .all()
-    )
-    return {
-        "total": len(records),
-        "shipments": [serialize_shipment(item) for item in records]
-    }
+    try:
+        records = (
+            db.query(Shipment)
+            .order_by(Shipment.shipment_id)
+            .all()
+        )
+        return {
+            "total": len(records),
+            "shipments": [serialize_shipment(item) for item in records]
+        }
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve shipments from database"
+        )
 
 
 class ShipmentPredictionRequest(BaseModel):
@@ -157,33 +168,42 @@ def save_decision(
     decision: DecisionRequest,
     db: Session = Depends(get_db)
 ):
-    shipment = (
-        db.query(Shipment)
-        .filter(Shipment.shipment_id == decision.shipment_id)
-        .first()
-    )
-    if shipment is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Shipment not found"
-        )
-
-    if decision.estimated_cost < 0:
+    if not math.isfinite(decision.estimated_cost) or decision.estimated_cost < 0:
         raise HTTPException(
             status_code=400,
             detail="Estimated cost cannot be negative"
         )
 
-    record = Decision(
-        shipment_id=decision.shipment_id,
-        selected_option=decision.selected_option,
-        estimated_cost=decision.estimated_cost,
-        recorded_at=datetime.now(timezone.utc).isoformat()
-    )
+    try:
+        shipment = (
+            db.query(Shipment)
+            .filter(Shipment.shipment_id == decision.shipment_id)
+            .first()
+        )
+        if shipment is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Shipment not found"
+            )
 
-    db.add(record)
-    db.commit()
-    db.refresh(record)
+        record = Decision(
+            shipment_id=decision.shipment_id,
+            selected_option=decision.selected_option,
+            estimated_cost=decision.estimated_cost,
+            recorded_at=datetime.now(timezone.utc).isoformat()
+        )
+
+        db.add(record)
+        db.commit()
+        db.refresh(record)
+    except HTTPException:
+        raise
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to save decision to database"
+        )
 
     return {
         "message": "Manager decision saved successfully",
@@ -199,11 +219,17 @@ def save_decision(
 
 @app.get("/decisions")
 def get_decisions(db: Session = Depends(get_db)):
-    records = (
-        db.query(Decision)
-        .order_by(Decision.decision_id)
-        .all()
-    )
+    try:
+        records = (
+            db.query(Decision)
+            .order_by(Decision.decision_id)
+            .all()
+        )
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve decisions from database"
+        )
 
     return {
         "total": len(records),
@@ -232,34 +258,47 @@ def record_outcome(
     outcome: OutcomeRequest,
     db: Session = Depends(get_db)
 ):
-    decision = (
-        db.query(Decision)
-        .filter(Decision.decision_id == outcome.decision_id)
-        .first()
-    )
-
-    if decision is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Decision not found"
-        )
-
-    if outcome.actual_cost < 0 or outcome.actual_delivery_days < 0:
+    if (
+        not math.isfinite(outcome.actual_cost)
+        or outcome.actual_cost < 0
+        or outcome.actual_delivery_days < 0
+    ):
         raise HTTPException(
             status_code=400,
             detail="Actual cost and delivery days cannot be negative"
         )
 
-    record = Outcome(
-        decision_id=outcome.decision_id,
-        actual_cost=outcome.actual_cost,
-        actual_delivery_days=outcome.actual_delivery_days,
-        notes=outcome.notes
-    )
+    try:
+        decision = (
+            db.query(Decision)
+            .filter(Decision.decision_id == outcome.decision_id)
+            .first()
+        )
 
-    db.add(record)
-    db.commit()
-    db.refresh(record)
+        if decision is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Decision not found"
+            )
+
+        record = Outcome(
+            decision_id=outcome.decision_id,
+            actual_cost=outcome.actual_cost,
+            actual_delivery_days=outcome.actual_delivery_days,
+            notes=outcome.notes
+        )
+
+        db.add(record)
+        db.commit()
+        db.refresh(record)
+    except HTTPException:
+        raise
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to record outcome to database"
+        )
 
     return {
         "message": "Shipment outcome recorded successfully",
@@ -275,11 +314,17 @@ def record_outcome(
 
 @app.get("/outcomes")
 def get_outcomes(db: Session = Depends(get_db)):
-    records = (
-        db.query(Outcome)
-        .order_by(Outcome.outcome_id)
-        .all()
-    )
+    try:
+        records = (
+            db.query(Outcome)
+            .order_by(Outcome.outcome_id)
+            .all()
+        )
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve outcomes from database"
+        )
 
     return {
         "total": len(records),
