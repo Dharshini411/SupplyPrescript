@@ -6,6 +6,7 @@ Reads data/clean/shipments_clean.csv (made by prepare_data.py). It does not chan
 Steps included so far:
   1. Late vs on-time balance of shipped orders
   2. Late rate by shipping mode
+  3. Late rate by market and customer segment, and which column matters most
 """
 
 from pathlib import Path
@@ -67,12 +68,44 @@ def show_by_shipping_mode(shipped):
           "across shipping modes.")
 
 
+def late_rates(shipped, column):
+    """Number of orders and late rate for every value of one column."""
+    return (
+        shipped.groupby(column)
+        .agg(orders=("order_id", "count"), late_rate=("late_delivery", "mean"))
+        .sort_values("late_rate", ascending=False)
+    )
+
+
+def show_by_group(shipped, column, title):
+    """Print the late rate for every value of one column."""
+    table = late_rates(shipped, column)
+    print(f"Late rate by {title}:")
+    print(f"  {title:<16} {'orders':>7} {'late':>7}")
+    for name, row in table.iterrows():
+        print(f"  {name:<16} {int(row['orders']):>7,} {row['late_rate']:>7.1%}")
+
+
+def show_gaps(shipped, columns):
+    """Gap between the highest and the lowest late rate for each column."""
+    print("Gap between the highest and the lowest late rate (percentage points):")
+    for column in columns:
+        rates = late_rates(shipped, column)["late_rate"]
+        print(f"  {column:<18} {(rates.max() - rates.min()) * 100:>5.1f}")
+
+
 def main():
     orders = load_clean()
     shipped = shipped_orders(orders)
     show_balance(shipped)
     print()
     show_by_shipping_mode(shipped)
+    print()
+    show_by_group(shipped, "market", "market")
+    print()
+    show_by_group(shipped, "customer_segment", "segment")
+    print()
+    show_gaps(shipped, ["shipping_mode", "market", "customer_segment"])
 
 
 if __name__ == "__main__":
