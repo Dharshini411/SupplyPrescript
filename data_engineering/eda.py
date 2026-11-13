@@ -7,8 +7,10 @@ Steps included so far:
   1. Late vs on-time balance of shipped orders
   2. Late rate by shipping mode
   3. Late rate by market and customer segment, and which column matters most
+  4. Late rate by month and weekday of the order
 """
 
+import calendar
 from pathlib import Path
 
 import pandas as pd
@@ -94,9 +96,30 @@ def show_gaps(shipped, columns):
         print(f"  {column:<18} {(rates.max() - rates.min()) * 100:>5.1f}")
 
 
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def add_time_columns(shipped):
+    """Add the month (1-12) and the weekday name of the order date."""
+    shipped = shipped.copy()
+    shipped["month"] = shipped["order_date"].dt.month
+    shipped["weekday"] = shipped["order_date"].dt.day_name()
+    return shipped
+
+
+def show_by_time(shipped, column, title, order, labels=None):
+    """Print the late rate for every month or weekday, in calendar order."""
+    table = late_rates(shipped, column).loc[order]
+    print(f"Late rate by {title}:")
+    print(f"  {title:<10} {'orders':>7} {'late':>7}")
+    for key, row in table.iterrows():
+        label = labels[key] if labels else key
+        print(f"  {label:<10} {int(row['orders']):>7,} {row['late_rate']:>7.1%}")
+
+
 def main():
     orders = load_clean()
-    shipped = shipped_orders(orders)
+    shipped = add_time_columns(shipped_orders(orders))
     show_balance(shipped)
     print()
     show_by_shipping_mode(shipped)
@@ -105,7 +128,11 @@ def main():
     print()
     show_by_group(shipped, "customer_segment", "segment")
     print()
-    show_gaps(shipped, ["shipping_mode", "market", "customer_segment"])
+    show_by_time(shipped, "month", "month", list(range(1, 13)), calendar.month_abbr)
+    print()
+    show_by_time(shipped, "weekday", "weekday", WEEKDAYS)
+    print()
+    show_gaps(shipped, ["shipping_mode", "market", "customer_segment", "month", "weekday"])
 
 
 if __name__ == "__main__":
