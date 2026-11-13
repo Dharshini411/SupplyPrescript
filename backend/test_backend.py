@@ -6,6 +6,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from database import Base, SessionLocal, engine as app_engine
+from models import Decision, Outcome, Shipment
 from main import (
     DecisionRequest,
     OutcomeRequest,
@@ -400,5 +401,69 @@ def test_live_sqlite_database_persistence_and_no_duplicates():
 
         # Confirm count remains exactly 25
         assert get_shipments(db=db)["total"] == 25
+
+
+def test_get_shipments_matches_actual_database_entities(test_db):
+    db_records = test_db.query(Shipment).order_by(Shipment.shipment_id).all()
+    assert len(db_records) == 25
+
+    api_response = get_shipments(db=test_db)
+    assert api_response["total"] == 25
+    api_items = api_response["shipments"]
+    assert len(api_items) == 25
+
+    for db_row, api_item in zip(db_records, api_items):
+        assert api_item["shipment_id"] == db_row.shipment_id
+        assert api_item["order_id"] == db_row.order_id
+        assert api_item["product"] == db_row.product
+        assert api_item["category"] == db_row.category
+        assert api_item["supplier"] == db_row.supplier
+        assert api_item["origin"] == db_row.origin
+        assert api_item["destination"] == db_row.destination
+        assert api_item["shipping_mode"] == db_row.shipping_mode
+        assert api_item["expected_delivery_days"] == db_row.expected_delivery_days
+        assert api_item["days_in_transit"] == db_row.days_in_transit
+        assert api_item["sales"] == db_row.sales
+        assert api_item["order_value"] == db_row.sales
+        assert api_item["profit"] == db_row.profit
+        assert api_item["delivery_status"] == db_row.delivery_status
+        assert api_item["status"] == db_row.delivery_status
+        assert api_item["late_delivery_risk"] == db_row.late_delivery_risk
+        assert api_item["delay_risk"] == db_row.delay_risk
+        assert api_item["customer_segment"] == db_row.customer_segment
+
+
+def test_post_decision_saves_in_sqlite_and_get_decisions_retrieves_it(test_db):
+    first_shipment = test_db.query(Shipment).first()
+    assert first_shipment is not None
+    valid_shipment_id = first_shipment.shipment_id
+
+    # 1. POST /decisions
+    save_res = save_decision(
+        DecisionRequest(
+            shipment_id=valid_shipment_id,
+            selected_option="air_freight",
+            estimated_cost=2150.0,
+        ),
+        db=test_db,
+    )
+    assert save_res["message"] == "Manager decision saved successfully"
+    decision_id = save_res["decision"]["decision_id"]
+
+    # 2. Verify directly in SQLite decisions table
+    stored_record = test_db.query(Decision).filter(Decision.decision_id == decision_id).first()
+    assert stored_record is not None
+    assert stored_record.shipment_id == valid_shipment_id
+    assert stored_record.selected_option == "air_freight"
+    assert stored_record.estimated_cost == 2150.0
+
+    # 3. GET /decisions confirmation
+    retrieved = get_decisions(db=test_db)
+    matched = [d for d in retrieved["decisions"] if d["decision_id"] == decision_id]
+    assert len(matched) == 1
+    assert matched[0]["shipment_id"] == valid_shipment_id
+    assert matched[0]["selected_option"] == "air_freight"
+    assert matched[0]["estimated_cost"] == 2150.0
+
 
 
