@@ -74,6 +74,7 @@ def serialize_shipment(item: Shipment) -> dict:
         "scheduled_shipping_days": item.expected_delivery_days,
         "actual_shipping_days": item.days_in_transit,
         "sales": item.sales,
+        "order_value": item.sales,
         "profit": item.profit,
         "status": item.delivery_status,
         "delivery_status": item.delivery_status,

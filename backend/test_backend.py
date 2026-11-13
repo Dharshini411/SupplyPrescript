@@ -1,10 +1,11 @@
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from database import Base, engine as app_engine
+from database import Base, SessionLocal, engine as app_engine
 from main import (
     DecisionRequest,
     OutcomeRequest,
@@ -95,6 +96,7 @@ def test_get_shipments_fields_consistent(test_db):
         "scheduled_shipping_days",
         "actual_shipping_days",
         "sales",
+        "order_value",
         "profit",
         "status",
         "delivery_status",
@@ -338,4 +340,65 @@ def test_file_backed_sqlite_persistence_across_restart(tmp_path):
         assert outcomes_2["outcomes"][0]["notes"] == "Persistence check"
 
     engine_2.dispose()
+
+
+def test_all_canonical_decision_options_for_valid_shipment_ids(test_db):
+    shipments = get_shipments(db=test_db)["shipments"]
+    assert len(shipments) >= 3
+
+    options = [
+        ("air_freight", 2500.0),
+        ("secondary_supplier", 1400.0),
+        ("delay_launch", 350.0),
+    ]
+
+    saved_ids = []
+    for idx, (option, cost) in enumerate(options):
+        s_id = shipments[idx]["shipment_id"]
+        res = save_decision(
+            DecisionRequest(
+                shipment_id=s_id,
+                selected_option=option,
+                estimated_cost=cost,
+            ),
+            db=test_db,
+        )
+        assert res["message"] == "Manager decision saved successfully"
+        dec = res["decision"]
+        assert dec["shipment_id"] == s_id
+        assert dec["selected_option"] == option
+        assert dec["estimated_cost"] == cost
+        assert isinstance(dec["decision_id"], int)
+        assert "T" in dec["recorded_at"]
+        saved_ids.append(dec["decision_id"])
+
+    # Verify retrieval via get_decisions
+    dec_list = get_decisions(db=test_db)
+    assert dec_list["total"] == 3
+    retrieved_options = [d["selected_option"] for d in dec_list["decisions"]]
+    assert retrieved_options == ["air_freight", "secondary_supplier", "delay_launch"]
+
+
+def test_invalid_decision_option_rejected():
+    with pytest.raises(ValidationError):
+        DecisionRequest(
+            shipment_id=8221,
+            selected_option="unsupported_option",
+            estimated_cost=100.0,
+        )
+
+
+def test_live_sqlite_database_persistence_and_no_duplicates():
+    with SessionLocal() as db:
+        shipments_res = get_shipments(db=db)
+        assert shipments_res["total"] == 25
+        assert len(shipments_res["shipments"]) == 25
+
+        # Seeder must be strictly idempotent on existing database
+        inserted = seed_shipments_if_empty(db)
+        assert inserted == 0
+
+        # Confirm count remains exactly 25
+        assert get_shipments(db=db)["total"] == 25
+
 
