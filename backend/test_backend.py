@@ -150,6 +150,24 @@ def test_predict_delay_invalid_days():
     assert exc_neg.value.status_code == 400
 
 
+def test_predict_delay_with_full_context():
+    res = predict_delay(
+        ShipmentPredictionRequest(
+            expected_delivery_days=4,
+            days_in_transit=2,
+            shipping_mode="Standard Class",
+            sales=80.0,
+            customer_segment="Consumer",
+        )
+    )
+    assert res["delay_risk"] in {"Low", "Medium", "High"}
+    assert "delay_probability" in res
+    assert "ml_probability" in res
+    assert 0.0 <= res["delay_probability"] <= 100.0
+    assert res["model_name"] == "RandomForestClassifier"
+    assert isinstance(res["message"], str) and len(res["message"]) > 0
+
+
 def test_decisions_and_outcomes_for_sqlite_shipments(test_db):
     all_shipments = get_shipments(db=test_db)["shipments"]
     valid_shipment_id = all_shipments[0]["shipment_id"]

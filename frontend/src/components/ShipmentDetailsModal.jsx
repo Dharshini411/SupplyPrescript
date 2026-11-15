@@ -137,7 +137,8 @@ export default function ShipmentDetailsModal({
   const delayRisk = predictionData?.delay_risk ?? shipment.delay_risk;
   const delayProbability = predictionData?.delay_probability ?? shipment.delay_probability;
   const predictionMessage = predictionData?.message ?? shipment.prediction_message;
-  const predictionSource = predictionData?.source ?? shipment.prediction_source ?? 'local';
+  const predictionSource = predictionData?.source ?? shipment.prediction_source ?? 'fallback';
+  const modelName = predictionData?.model_name ?? shipment.model_name;
 
   const sales =
     shipment.sales ??
@@ -299,10 +300,10 @@ export default function ShipmentDetailsModal({
                 {predictionSource === 'backend' ? (
                   <span
                     className="source-indicator source-backend"
-                    title={predictionData?.model_name ? `Evaluated by FastAPI with ${predictionData.model_name}` : "Evaluated by FastAPI POST /predict-delay endpoint"}
+                    title={modelName ? `Evaluated by FastAPI with ${modelName}` : "Evaluated by FastAPI POST /predict-delay endpoint"}
                   >
                     <Radio size={10} className="pulse" />
-                    <span>FastAPI Live{predictionData?.model_name ? ` (${predictionData.model_name})` : ''}</span>
+                    <span>FastAPI Live{modelName ? ` (${modelName})` : ''}</span>
                   </span>
                 ) : (
                   <span
