@@ -75,6 +75,8 @@ def test_predict_shipment_delay_integrates_ml():
     )
     assert res["delay_risk"] in {"Low", "Medium", "High"}
     assert "ml_probability" in res
+    assert "delay_probability" in res
     assert 0.0 <= res["ml_probability"] <= 100.0
+    assert 0.0 <= res["delay_probability"] <= 100.0
     assert res["model_name"] == "RandomForestClassifier"
 

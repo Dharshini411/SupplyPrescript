@@ -50,11 +50,20 @@ export default function ShipmentDetailsModal({
       0
     );
 
+    const context = {
+      shipping_mode: targetShipment.shipping_mode,
+      sales: targetShipment.sales ?? targetShipment.order_value,
+      customer_segment: targetShipment.customer_segment,
+      market: targetShipment.market,
+      order_region: targetShipment.order_region,
+      department_name: targetShipment.category ?? targetShipment.department_name
+    };
+
     setLoadingPrediction(true);
     setPredictionError(null);
 
     try {
-      const res = await apiService.predictDelay(expected, elapsed);
+      const res = await apiService.predictDelay(expected, elapsed, context);
       if (res && !res.success && !res.delay_risk) {
         setPredictionData(null);
         setPredictionError(res.error || 'Unable to compute delay prediction.');
@@ -290,18 +299,18 @@ export default function ShipmentDetailsModal({
                 {predictionSource === 'backend' ? (
                   <span
                     className="source-indicator source-backend"
-                    title="Evaluated by FastAPI POST /predict-delay endpoint"
+                    title={predictionData?.model_name ? `Evaluated by FastAPI with ${predictionData.model_name}` : "Evaluated by FastAPI POST /predict-delay endpoint"}
                   >
                     <Radio size={10} className="pulse" />
-                    <span>FastAPI Live</span>
+                    <span>FastAPI Live{predictionData?.model_name ? ` (${predictionData.model_name})` : ''}</span>
                   </span>
                 ) : (
                   <span
                     className="source-indicator source-fallback"
-                    title="Using offline risk model fallback"
+                    title="Using offline risk model fallback data"
                   >
                     <Database size={10} />
-                    <span>Offline Estimate</span>
+                    <span>Offline Fallback</span>
                   </span>
                 )}
               </div>
@@ -353,6 +362,12 @@ export default function ShipmentDetailsModal({
                       )}
                       <span>{delayRisk} Risk</span>
                     </span>
+
+                    {delayProbability != null && (
+                      <span className="badge badge-tag" title="Predicted Delay Probability">
+                        <strong>{delayProbability}%</strong> Delay Probability
+                      </span>
+                    )}
 
                     <p className="prediction-panel-message">
                       {predictionMessage || 'No prediction message available.'}

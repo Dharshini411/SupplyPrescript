@@ -13,6 +13,14 @@ export default function DelayPredictorModal({ isOpen, onClose }) {
 
   const handlePredict = async (e) => {
     e.preventDefault();
+    if (!Number.isFinite(expectedDays) || expectedDays <= 0) {
+      setErrorMsg('Scheduled / Expected Delivery must be a positive number greater than 0.');
+      return;
+    }
+    if (!Number.isFinite(daysElapsed) || daysElapsed < 0) {
+      setErrorMsg('Actual Days in Transit cannot be negative.');
+      return;
+    }
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -143,13 +151,17 @@ export default function DelayPredictorModal({ isOpen, onClose }) {
               <div className="pred-stat-card">
                 <span className="stat-name">Delay Probability</span>
                 <span className="stat-number text-cyan">
-                  {prediction.delay_probability || (prediction.delay_risk === 'High' ? 88 : 25)}%
+                  {prediction.delay_probability != null
+                    ? `${prediction.delay_probability}%`
+                    : `${prediction.delay_risk === 'High' ? 88 : 25}%`}
                 </span>
               </div>
               <div className="pred-stat-card">
                 <span className="stat-name">Backend Source</span>
                 <span className="stat-number text-muted">
-                  {prediction.source === 'backend' ? 'FastAPI API' : 'Client Model'}
+                  {prediction.source === 'backend'
+                    ? (prediction.model_name ? `FastAPI (${prediction.model_name})` : 'FastAPI Live')
+                    : 'Offline Fallback'}
                 </span>
               </div>
             </div>

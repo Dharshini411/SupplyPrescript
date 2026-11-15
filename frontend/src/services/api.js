@@ -460,16 +460,21 @@ export const apiService = {
           await Promise.allSettled(
             normalized.map(async (shipment) => {
               try {
+                const predPayload = {
+                  expected_delivery_days: Number(shipment.expected_delivery_days || 14),
+                  days_in_transit: Number(shipment.days_in_transit || 0)
+                };
+                if (shipment.shipping_mode) predPayload.shipping_mode = shipment.shipping_mode;
+                if (shipment.sales != null && !isNaN(Number(shipment.sales))) predPayload.sales = Number(shipment.sales);
+                if (shipment.customer_segment) predPayload.customer_segment = shipment.customer_segment;
+
                 const predRes = await apiFetch('/predict-delay', {
                   method: 'POST',
                   headers: {
                     'Content-Type': 'application/json',
                     Accept: 'application/json'
                   },
-                  body: JSON.stringify({
-                    expected_delivery_days: Number(shipment.expected_delivery_days || 14),
-                    days_in_transit: Number(shipment.days_in_transit || 0)
-                  }),
+                  body: JSON.stringify(predPayload),
                   timeoutMs: 3000
                 });
                 if (predRes.ok) {
@@ -480,15 +485,26 @@ export const apiService = {
                     if (predData.message) {
                       shipment.prediction_message = predData.message;
                     }
-                    if (predData.delay_risk === 'High') {
-                      shipment.status = 'Late Delivery Risk';
+                    if (predData.model_name) {
+                      shipment.model_name = predData.model_name;
+                    }
+                    const rawProb = predData.delay_probability ?? predData.ml_probability;
+                    if (rawProb != null && !isNaN(Number(rawProb))) {
+                      shipment.delay_probability = Math.round(Number(rawProb));
+                    } else if (predData.delay_risk === 'High') {
                       shipment.delay_probability = Math.max(88, shipment.delay_probability || 92);
                     } else if (predData.delay_risk === 'Medium') {
-                      shipment.status = 'Approaching Deadline';
                       shipment.delay_probability = Math.max(60, shipment.delay_probability || 68);
                     } else {
-                      shipment.status = 'On Schedule';
                       shipment.delay_probability = Math.min(25, shipment.delay_probability || 15);
+                    }
+
+                    if (predData.delay_risk === 'High') {
+                      shipment.status = 'Late Delivery Risk';
+                    } else if (predData.delay_risk === 'Medium') {
+                      shipment.status = 'Approaching Deadline';
+                    } else {
+                      shipment.status = 'On Schedule';
                     }
                   }
                 }
@@ -533,7 +549,7 @@ export const apiService = {
   },
 
   // Predict delay risk via POST /predict-delay
-  async predictDelay(expectedDeliveryDays, daysInTransit) {
+  async predictDelay(expectedDeliveryDays, daysInTransit, context = {}) {
     const expected = Number(expectedDeliveryDays);
     const elapsed = Number(daysInTransit);
 
@@ -548,16 +564,26 @@ export const apiService = {
     let apiError = null;
 
     try {
+      const payload = {
+        expected_delivery_days: Math.round(expected),
+        days_in_transit: Math.round(elapsed)
+      };
+      if (context && typeof context === 'object') {
+        if (context.shipping_mode) payload.shipping_mode = context.shipping_mode;
+        if (context.sales != null && !isNaN(Number(context.sales))) payload.sales = Number(context.sales);
+        if (context.customer_segment) payload.customer_segment = context.customer_segment;
+        if (context.market) payload.market = context.market;
+        if (context.order_region) payload.order_region = context.order_region;
+        if (context.department_name) payload.department_name = context.department_name;
+      }
+
       const res = await apiFetch('/predict-delay', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json'
         },
-        body: JSON.stringify({
-          expected_delivery_days: Math.round(expected),
-          days_in_transit: Math.round(elapsed)
-        }),
+        body: JSON.stringify(payload),
         timeoutMs: 3500
       });
 
@@ -573,12 +599,14 @@ export const apiService = {
           };
         }
         const risk = data.delay_risk || (elapsed >= expected ? 'High' : elapsed >= expected * 0.75 ? 'Medium' : 'Low');
-        const prob =
-          risk === 'High'
-            ? Math.min(98, 85 + Math.max(0, elapsed - expected) * 4)
-            : risk === 'Medium'
-            ? Math.min(84, Math.max(50, Math.round((elapsed / (expected || 1)) * 85)))
-            : Math.min(45, Math.max(5, Math.round((elapsed / (expected || 1)) * 45)));
+        const rawProb = data.delay_probability ?? data.ml_probability;
+        const prob = (rawProb != null && !isNaN(Number(rawProb)))
+          ? Math.round(Number(rawProb))
+          : (risk === 'High'
+              ? Math.min(98, 85 + Math.max(0, elapsed - expected) * 4)
+              : risk === 'Medium'
+              ? Math.min(84, Math.max(50, Math.round((elapsed / (expected || 1)) * 85)))
+              : Math.min(45, Math.max(5, Math.round((elapsed / (expected || 1)) * 45))));
 
         return {
           source: 'backend',
@@ -588,6 +616,8 @@ export const apiService = {
           days_in_transit: data.days_in_transit ?? elapsed,
           delay_risk: risk,
           delay_probability: prob,
+          ml_probability: data.ml_probability != null ? Number(data.ml_probability) : prob,
+          model_name: data.model_name || null,
           message: data.message || 'Evaluated by backend delay prediction service'
         };
       } else {
@@ -624,14 +654,15 @@ export const apiService = {
     }
 
     return {
-      source: 'local',
+      source: 'fallback',
       success: false,
       error: apiError,
       expected_delivery_days: expected,
       days_in_transit: elapsed,
       delay_risk: risk,
       delay_probability: probability,
-      message
+      message,
+      is_fallback: true
     };
   },
 

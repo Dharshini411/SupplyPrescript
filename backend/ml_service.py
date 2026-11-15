@@ -193,6 +193,7 @@ def predict_shipment_delay(
     }
     if ml_result is not None:
         response["ml_probability"] = ml_result["delay_probability"]
+        response["delay_probability"] = ml_result["delay_probability"]
         response["model_name"] = ml_result["model_name"]
 
     return response
