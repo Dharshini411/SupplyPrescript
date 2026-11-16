@@ -344,37 +344,47 @@ export default function ShipmentDetailsModal({
                 )}
 
                 {delayRisk && (
-                  <div className="prediction-panel-result">
-                    <span
-                      className={`badge ${
-                        String(delayRisk).toLowerCase() === 'high'
-                          ? 'badge-risk-high'
-                          : String(delayRisk).toLowerCase() === 'medium'
-                          ? 'badge-risk-medium'
-                          : 'badge-risk-low'
-                      }`}
-                    >
-                      {String(delayRisk).toLowerCase() === 'high' ? (
-                        <ShieldAlert size={12} className="badge-icon" />
-                      ) : String(delayRisk).toLowerCase() === 'medium' ? (
-                        <Clock size={12} className="badge-icon" />
+                  <div className={`prediction-panel-result risk-${String(delayRisk).toLowerCase()}`}>
+                    <div className="prediction-badges-wrap">
+                      <span
+                        className={`badge ${
+                          String(delayRisk).toLowerCase() === 'high'
+                            ? 'badge-risk-high'
+                            : String(delayRisk).toLowerCase() === 'medium'
+                            ? 'badge-risk-medium'
+                            : 'badge-risk-low'
+                        }`}
+                      >
+                        {String(delayRisk).toLowerCase() === 'high' ? (
+                          <ShieldAlert size={12} className="badge-icon" />
+                        ) : String(delayRisk).toLowerCase() === 'medium' ? (
+                          <Clock size={12} className="badge-icon" />
+                        ) : (
+                          <ShieldCheck size={12} className="badge-icon" />
+                        )}
+                        <span>{delayRisk} Risk</span>
+                      </span>
+
+                      {delayProbability != null ? (
+                        <span className="badge badge-tag" title="Predicted Delay Probability">
+                          <strong>{delayProbability}%</strong> Delay Probability
+                        </span>
                       ) : (
-                        <ShieldCheck size={12} className="badge-icon" />
+                        <span className="badge badge-unavailable" title="Delay probability not provided">
+                          Probability Unavailable
+                        </span>
                       )}
-                      <span>{delayRisk} Risk</span>
-                    </span>
 
-                    {delayProbability != null && (
-                      <span className="badge badge-tag" title="Predicted Delay Probability">
-                        <strong>{delayProbability}%</strong> Delay Probability
-                      </span>
-                    )}
-
-                    {modelName && (
-                      <span className="badge badge-model" title="Trained Classifier Architecture">
-                        <strong>Model:</strong> {modelName}
-                      </span>
-                    )}
+                      {modelName ? (
+                        <span className="badge badge-model" title="Trained Classifier Architecture">
+                          <strong>Model:</strong> {modelName}
+                        </span>
+                      ) : (
+                        <span className="badge badge-unavailable" title="Model name not provided">
+                          Model Unavailable
+                        </span>
+                      )}
+                    </div>
 
                     <p className="prediction-panel-message">
                       {predictionMessage || 'No prediction message available.'}
@@ -550,7 +560,7 @@ export default function ShipmentDetailsModal({
                       </div>
                     </div>
                   ) : (
-                    <span className="value-not-available">Not Available</span>
+                    <span className="value-not-available">Unavailable</span>
                   )}
                 </div>
               </div>
@@ -564,7 +574,7 @@ export default function ShipmentDetailsModal({
                       {modelName}
                     </span>
                   ) : (
-                    <span className="value-not-available">Rule-Based Estimator</span>
+                    <span className="value-not-available">Unavailable</span>
                   )}
                 </div>
               </div>

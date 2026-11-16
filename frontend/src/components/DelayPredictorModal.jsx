@@ -116,10 +116,10 @@ export default function DelayPredictorModal({ isOpen, onClose }) {
 
         {/* Prediction Results */}
         {prediction && (
-          <div className="prediction-result-box">
+          <div className={`prediction-result-box risk-${String(prediction.delay_risk).toLowerCase()}`}>
             <div className="prediction-header">
               <span className="pred-subtitle">Model Output & Recommendation:</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <span
                   className={`badge ${
                     prediction.delay_risk === 'High'
@@ -138,9 +138,13 @@ export default function DelayPredictorModal({ isOpen, onClose }) {
                   )}
                   {prediction.delay_risk} Risk
                 </span>
-                {prediction.model_name && (
+                {prediction.model_name ? (
                   <span className="badge badge-model" title="Trained Classifier Architecture">
                     {prediction.model_name}
+                  </span>
+                ) : (
+                  <span className="badge badge-unavailable" title="Model name unavailable">
+                    Model Unavailable
                   </span>
                 )}
               </div>
@@ -157,15 +161,20 @@ export default function DelayPredictorModal({ isOpen, onClose }) {
               </div>
               <div className="pred-stat-card">
                 <span className="stat-name">Delay Probability</span>
-                <span className="stat-number text-cyan">
+                <span
+                  className={`stat-number ${
+                    prediction.delay_probability != null ? 'text-cyan' : 'text-muted'
+                  }`}
+                  style={prediction.delay_probability == null ? { fontSize: '0.95rem' } : undefined}
+                >
                   {prediction.delay_probability != null
                     ? `${prediction.delay_probability}%`
-                    : `${prediction.delay_risk === 'High' ? 88 : 25}%`}
+                    : 'Unavailable'}
                 </span>
               </div>
               <div className="pred-stat-card">
                 <span className="stat-name">Backend Source</span>
-                <span className="stat-number text-muted">
+                <span className="stat-number text-muted" style={{ fontSize: '0.95rem' }}>
                   {prediction.source === 'backend'
                     ? (prediction.model_name ? `FastAPI (${prediction.model_name})` : 'FastAPI Live')
                     : 'Offline Fallback'}

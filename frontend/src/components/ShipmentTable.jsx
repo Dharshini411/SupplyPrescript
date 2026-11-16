@@ -850,12 +850,11 @@ export default function ShipmentTable({
                 const isDueToday = daysInTransit === expectedDays;
                 const remainingDays = Math.max(0, expectedDays - daysInTransit);
                 const statusMeta = getStatusMeta(s.status);
-                const delayProb =
-                  s.delay_probability != null && !isNaN(s.delay_probability)
-                    ? Number(s.delay_probability)
-                    : isOverdue
-                    ? 85
-                    : 20;
+                const hasDelayProbability =
+                  s.delay_probability != null && !isNaN(Number(s.delay_probability));
+                const delayProb = hasDelayProbability
+                  ? Math.round(Number(s.delay_probability))
+                  : null;
 
                 return (
                   <tr
@@ -1015,7 +1014,7 @@ export default function ShipmentTable({
                           )}
                           <span>{s.delay_risk || 'Low'} Risk</span>
                         </span>
-                        {delayProb !== undefined && (
+                        {delayProb !== null ? (
                           <div
                             className="risk-probability-block"
                             title={`Predicted delay probability: ${delayProb}%`}
@@ -1043,8 +1042,20 @@ export default function ShipmentTable({
                                     ? 'fill-warning'
                                     : 'fill-success'
                                 }`}
-                                style={{ width: `${delayProb}%` }}
+                                style={{ width: `${Math.min(100, Math.max(0, delayProb))}%` }}
                               />
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            className="risk-probability-block"
+                            title="Delay probability unavailable for this shipment"
+                          >
+                            <div className="probability-labels">
+                              <span className="prob-label">ML Prob:</span>
+                              <span className="prob-number text-muted" style={{ fontSize: '0.68rem' }}>
+                                Unavailable
+                              </span>
                             </div>
                           </div>
                         )}
