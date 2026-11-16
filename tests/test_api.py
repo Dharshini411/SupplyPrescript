@@ -1,3 +1,4 @@
+
 import unittest
 
 from fastapi.testclient import TestClient
@@ -51,6 +52,16 @@ class TestSupplyPrescriptAPI(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
 
+    def test_predict_delay_missing_field(self):
+        response = client.post(
+            "/predict-delay",
+            json={
+                "expected_delivery_days": 14
+            }
+        )
+
+        self.assertEqual(response.status_code, 422)
+
     def test_recommendations_endpoint(self):
         response = client.post(
             "/recommendations",
@@ -90,6 +101,17 @@ class TestSupplyPrescriptAPI(unittest.TestCase):
             response.json()["optimization"]["total_recommendations"],
             3
         )
+
+    def test_recommendations_missing_field(self):
+        response = client.post(
+            "/recommendations",
+            json={
+                "expected_delivery_days": 14,
+                "days_in_transit": 11
+            }
+        )
+
+        self.assertEqual(response.status_code, 422)
 
 
 if __name__ == "__main__":
