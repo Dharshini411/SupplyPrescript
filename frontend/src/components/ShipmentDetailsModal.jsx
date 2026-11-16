@@ -370,6 +370,12 @@ export default function ShipmentDetailsModal({
                       </span>
                     )}
 
+                    {modelName && (
+                      <span className="badge badge-model" title="Trained Classifier Architecture">
+                        <strong>Model:</strong> {modelName}
+                      </span>
+                    )}
+
                     <p className="prediction-panel-message">
                       {predictionMessage || 'No prediction message available.'}
                     </p>
@@ -545,6 +551,20 @@ export default function ShipmentDetailsModal({
                     </div>
                   ) : (
                     <span className="value-not-available">Not Available</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Prediction Engine & ML Model Architecture */}
+              <div className="details-field-card">
+                <span className="details-field-label">Prediction Engine / Model</span>
+                <div className="details-field-value">
+                  {modelName ? (
+                    <span className="badge badge-model" title="Trained Classifier Model">
+                      {modelName}
+                    </span>
+                  ) : (
+                    <span className="value-not-available">Rule-Based Estimator</span>
                   )}
                 </div>
               </div>

@@ -119,24 +119,31 @@ export default function DelayPredictorModal({ isOpen, onClose }) {
           <div className="prediction-result-box">
             <div className="prediction-header">
               <span className="pred-subtitle">Model Output & Recommendation:</span>
-              <span
-                className={`badge ${
-                  prediction.delay_risk === 'High'
-                    ? 'badge-risk-high'
-                    : prediction.delay_risk === 'Medium'
-                    ? 'badge-risk-medium'
-                    : 'badge-risk-low'
-                }`}
-              >
-                {prediction.delay_risk === 'High' ? (
-                  <ShieldAlert size={14} />
-                ) : prediction.delay_risk === 'Medium' ? (
-                  <AlertTriangle size={14} />
-                ) : (
-                  <ShieldCheck size={14} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span
+                  className={`badge ${
+                    prediction.delay_risk === 'High'
+                      ? 'badge-risk-high'
+                      : prediction.delay_risk === 'Medium'
+                      ? 'badge-risk-medium'
+                      : 'badge-risk-low'
+                  }`}
+                >
+                  {prediction.delay_risk === 'High' ? (
+                    <ShieldAlert size={14} />
+                  ) : prediction.delay_risk === 'Medium' ? (
+                    <AlertTriangle size={14} />
+                  ) : (
+                    <ShieldCheck size={14} />
+                  )}
+                  {prediction.delay_risk} Risk
+                </span>
+                {prediction.model_name && (
+                  <span className="badge badge-model" title="Trained Classifier Architecture">
+                    {prediction.model_name}
+                  </span>
                 )}
-                {prediction.delay_risk} Risk
-              </span>
+              </div>
             </div>
 
             <p className="prediction-msg">{prediction.message}</p>
