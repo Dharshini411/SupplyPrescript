@@ -6,9 +6,13 @@ Reads data/clean/shipments_clean.csv (made by prepare_data.py). It does not chan
 Steps included so far:
   1. Choose the features that are known when the order is placed
   2. Create new features from the order date and the order amounts
+  3. Split the orders into training and test sets and prepare the inputs for models
 """
 
 import numpy as np
+from sklearn.compose import ColumnTransformer
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from eda import load_clean, shipped_orders
 
@@ -85,6 +89,28 @@ def split_inputs(table):
     return X, table[TARGET]
 
 
+TEST_SIZE = 0.2     # 20% of the orders are kept aside to test the model
+RANDOM_STATE = 42   # a fixed number gives the same split every time
+
+
+def split_data(X, y):
+    """Training set (80%) and test set (20%) with the same share of late orders in both."""
+    return train_test_split(X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE, stratify=y)
+
+
+def build_preprocessor():
+    """Turns the inputs into numbers a model can use (not fitted yet).
+
+    - categories (shipping mode, market, ...) become one 0/1 column per value
+    - numbers are scaled to a similar size
+    Fit it on the training set only, then apply it to the test set.
+    """
+    return ColumnTransformer([
+        ("categories", OneHotEncoder(handle_unknown="ignore", sparse_output=False), CATEGORICAL),
+        ("numbers", StandardScaler(), NUMERIC + list(ENGINEERED)),
+    ])
+
+
 def main():
     table = load_model_table()
     X, y = split_inputs(table)
@@ -103,6 +129,14 @@ def main():
         print(f"  {column:<15} {values.min():>9.2f} {values.median():>9.2f} {values.max():>9.2f}")
 
     print(f"\nNot used as features ({len(EXCLUDED)}): " + ", ".join(EXCLUDED))
+
+    X_train, X_test, y_train, y_test = split_data(X, y)
+    print(f"\nTraining set: {len(X_train):,} orders ({y_train.mean():.1%} late)")
+    print(f"Test set:     {len(X_test):,} orders ({y_test.mean():.1%} late)")
+
+    preprocessor = build_preprocessor().fit(X_train)  # learns only from the training set
+    print(f"\nAfter preparing: {preprocessor.transform(X_train).shape[1]} number columns per order "
+          f"(from {X.shape[1]} features)")
 
 
 if __name__ == "__main__":
