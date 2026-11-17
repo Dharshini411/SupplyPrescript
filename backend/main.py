@@ -154,6 +154,103 @@ def predict_delay(shipment: ShipmentPredictionRequest):
         )
 
 
+class RecommendationRequest(BaseModel):
+    expected_delivery_days: int
+    days_in_transit: int
+    shipping_cost: float
+    shipment_id: Optional[int] = None
+    delay_risk: Optional[str] = "Medium"
+
+
+@app.post("/recommendations")
+def get_recommendations(req: RecommendationRequest):
+    if req.expected_delivery_days <= 0 or req.days_in_transit < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="expected_delivery_days must be > 0 and days_in_transit >= 0"
+        )
+    if not math.isfinite(req.shipping_cost) or req.shipping_cost < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="shipping_cost must be non-negative"
+        )
+
+    expected = req.expected_delivery_days
+    elapsed = req.days_in_transit
+    cost = req.shipping_cost
+
+    current_delay = max(0, elapsed - expected)
+    is_overdue = elapsed > expected
+
+    air_cost = round(cost * 0.65)
+    air_saved = max(2, round(expected * 0.35))
+    air_new_days = max(1, expected - air_saved)
+
+    supplier_cost = round(cost * 0.35)
+    supplier_saved = max(1, round(expected * 0.20))
+    supplier_new_days = max(1, expected - supplier_saved)
+
+    sla_cost = 350.0
+    sla_saved = 0
+    sla_new_days = expected + 2
+
+    recs = [
+        {
+            "id": "air_freight",
+            "name": "Expedited Air Freight",
+            "provider": "Apex Priority Air Cargo",
+            "description": "Reroute batch to express air corridor to bypass seaport bottlenecks.",
+            "estimated_cost": air_cost,
+            "transit_reduction_days": air_saved,
+            "new_delivery_days": air_new_days,
+            "projected_delay_days": max(0, air_new_days - expected),
+            "projected_delay_risk": "Low",
+            "risk_reduction": "Reduces delay risk to Low (8%)",
+            "recommendation_tag": "Fastest Recovery",
+            "recommended": is_overdue or req.delay_risk == "High"
+        },
+        {
+            "id": "secondary_supplier",
+            "name": "Secondary Regional Supplier",
+            "provider": "Midwest Component Hub",
+            "description": "Source contingency inventory from regional buffer while standard shipment continues.",
+            "estimated_cost": supplier_cost,
+            "transit_reduction_days": supplier_saved,
+            "new_delivery_days": supplier_new_days,
+            "projected_delay_days": max(0, supplier_new_days - expected),
+            "projected_delay_risk": "Low",
+            "risk_reduction": "Reduces delay risk to Low (18%)",
+            "recommendation_tag": "Optimal Balance",
+            "recommended": not is_overdue and req.delay_risk != "High"
+        },
+        {
+            "id": "delay_launch",
+            "name": "Adjust Milestone / Client SLA",
+            "provider": "Customer Operations Team",
+            "description": "Formally extend client delivery window by agreed buffer with no freight surcharge.",
+            "estimated_cost": sla_cost,
+            "transit_reduction_days": sla_saved,
+            "new_delivery_days": sla_new_days,
+            "projected_delay_days": 2,
+            "projected_delay_risk": "Medium",
+            "risk_reduction": "Eliminates SLA breach penalty, extends milestone",
+            "recommendation_tag": "Lowest Cost",
+            "recommended": False
+        }
+    ]
+
+    return {
+        "shipment_id": req.shipment_id,
+        "expected_delivery_days": expected,
+        "days_in_transit": elapsed,
+        "shipping_cost": cost,
+        "current_delay_days": current_delay,
+        "current_delay_risk": req.delay_risk,
+        "total_recommendations": len(recs),
+        "recommendations": recs
+    }
+
+
 class DecisionRequest(BaseModel):
     shipment_id: int
     selected_option: Literal[

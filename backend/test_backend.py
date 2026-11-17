@@ -10,10 +10,12 @@ from models import Decision, Outcome, Shipment
 from main import (
     DecisionRequest,
     OutcomeRequest,
+    RecommendationRequest,
     ShipmentPredictionRequest,
     app,
     get_decisions,
     get_outcomes,
+    get_recommendations,
     get_shipments,
     health_check,
     home,
@@ -482,6 +484,90 @@ def test_post_decision_saves_in_sqlite_and_get_decisions_retrieves_it(test_db):
     assert matched[0]["shipment_id"] == valid_shipment_id
     assert matched[0]["selected_option"] == "air_freight"
     assert matched[0]["estimated_cost"] == 2150.0
+
+
+def test_post_recommendations_valid_payload():
+    req = RecommendationRequest(
+        shipment_id=101,
+        expected_delivery_days=14,
+        days_in_transit=6,
+        shipping_cost=3000.0,
+        delay_risk="Low",
+    )
+    res = get_recommendations(req)
+
+    assert res["shipment_id"] == 101
+    assert res["expected_delivery_days"] == 14
+    assert res["days_in_transit"] == 6
+    assert res["shipping_cost"] == 3000.0
+    assert res["total_recommendations"] == 3
+    assert len(res["recommendations"]) == 3
+
+    options = {item["id"]: item for item in res["recommendations"]}
+    assert "air_freight" in options
+    assert "secondary_supplier" in options
+    assert "delay_launch" in options
+
+    # Check that estimated costs and transit reductions are present
+    assert options["air_freight"]["estimated_cost"] > 0
+    assert options["air_freight"]["transit_reduction_days"] > 0
+    assert options["air_freight"]["new_delivery_days"] < 14
+    assert options["air_freight"]["projected_delay_days"] == 0
+    assert options["air_freight"]["projected_delay_risk"] == "Low"
+
+    # For Low risk and not overdue, secondary_supplier is recommended
+    assert options["secondary_supplier"]["recommended"] is True
+
+
+def test_post_recommendations_overdue_recommends_air_freight():
+    req = RecommendationRequest(
+        shipment_id=102,
+        expected_delivery_days=10,
+        days_in_transit=12,
+        shipping_cost=4000.0,
+        delay_risk="High",
+    )
+    res = get_recommendations(req)
+
+    assert res["current_delay_days"] == 2
+    assert res["current_delay_risk"] == "High"
+
+    options = {item["id"]: item for item in res["recommendations"]}
+    # Air freight should be AI recommended for overdue/High risk shipments
+    assert options["air_freight"]["recommended"] is True
+
+
+def test_post_recommendations_invalid_inputs():
+    with pytest.raises(HTTPException) as exc:
+        get_recommendations(
+            RecommendationRequest(
+                expected_delivery_days=0,
+                days_in_transit=5,
+                shipping_cost=1000.0,
+            )
+        )
+    assert exc.value.status_code == 400
+
+    with pytest.raises(HTTPException) as exc:
+        get_recommendations(
+            RecommendationRequest(
+                expected_delivery_days=10,
+                days_in_transit=-1,
+                shipping_cost=1000.0,
+            )
+        )
+    assert exc.value.status_code == 400
+
+    with pytest.raises(HTTPException) as exc:
+        get_recommendations(
+            RecommendationRequest(
+                expected_delivery_days=10,
+                days_in_transit=5,
+                shipping_cost=-500.0,
+            )
+        )
+    assert exc.value.status_code == 400
+
 
 
 

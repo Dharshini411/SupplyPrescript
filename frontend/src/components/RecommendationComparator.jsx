@@ -79,6 +79,7 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
   const [options, setOptions] = useState(() => getInitialOptions(shipment));
   const [optionsSource, setOptionsSource] = useState('fallback');
   const [loadingOptions, setLoadingOptions] = useState(false);
+  const [optionsError, setOptionsError] = useState(null);
   const [selectedOptionId, setSelectedOptionId] = useState(() =>
     getRecommendedOptionId(options)
   );
@@ -87,15 +88,30 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
   const handleRefreshRecommendations = useCallback(async () => {
     if (!shipment) return;
     setLoadingOptions(true);
+    setOptionsError(null);
     try {
       const res = await apiService.getRecommendations(shipment);
-      if (res && Array.isArray(res.data) && res.data.length > 0) {
+      if (res && res.source === 'backend_error') {
+        setOptionsError(res.error || 'Backend failed to return recommendations.');
+        setOptions([]);
+        setOptionsSource('backend_error');
+      } else if (res && res.success && Array.isArray(res.data)) {
+        setOptions(res.data);
+        setOptionsSource(res.source || 'backend');
+        setSelectedOptionId(getRecommendedOptionId(res.data));
+        setOptionsError(null);
+      } else if (res && Array.isArray(res.data) && res.data.length > 0) {
         setOptions(res.data);
         setOptionsSource(res.source || 'fallback');
         setSelectedOptionId(getRecommendedOptionId(res.data));
+        if (res.error) setOptionsError(res.error);
+      } else {
+        setOptions([]);
+        setOptionsError(res?.error || null);
       }
     } catch (err) {
       console.error('Error querying /recommendations:', err);
+      setOptionsError('Unable to connect to the recommendations service.');
     } finally {
       setLoadingOptions(false);
     }
@@ -111,13 +127,24 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
     queueMicrotask(async () => {
       if (isCancelled) return;
       setLoadingOptions(true);
+      setOptionsError(null);
       try {
         const res = await apiService.getRecommendations(shipment);
         if (isCancelled) return;
-        if (res && Array.isArray(res.data) && res.data.length > 0) {
+        if (res && res.source === 'backend_error') {
+          setOptionsError(res.error || 'Backend failed to return recommendations.');
+          setOptions([]);
+          setOptionsSource('backend_error');
+        } else if (res && res.success && Array.isArray(res.data)) {
+          setOptions(res.data);
+          setOptionsSource(res.source || 'backend');
+          setSelectedOptionId(getRecommendedOptionId(res.data));
+          setOptionsError(null);
+        } else if (res && Array.isArray(res.data) && res.data.length > 0) {
           setOptions(res.data);
           setOptionsSource(res.source || 'fallback');
           setSelectedOptionId(getRecommendedOptionId(res.data));
+          if (res.error) setOptionsError(res.error);
         } else {
           const fallback = getInitialOptions(shipment);
           setOptions(fallback);
@@ -131,6 +158,7 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
         setOptions(fallback);
         setOptionsSource('fallback');
         setSelectedOptionId(getRecommendedOptionId(fallback));
+        setOptionsError('Recommendations API unreachable. Showing local prescriptive guidelines.');
       } finally {
         if (!isCancelled) {
           setLoadingOptions(false);
@@ -228,6 +256,14 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
                 <Radio size={11} className="pulse" />
                 <span>FastAPI Live (/recommendations)</span>
               </span>
+            ) : optionsSource === 'backend_error' ? (
+              <span
+                className="source-indicator source-error"
+                title="Backend returned an error for recommendations"
+              >
+                <AlertCircle size={11} />
+                <span>API Error</span>
+              </span>
             ) : (
               <span
                 className="source-indicator source-fallback"
@@ -306,56 +342,107 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
         </div>
       )}
 
+      {/* Error state banner */}
+      {optionsError && (
+        <div className="recommendation-error-banner" role="alert">
+          <span>
+            <AlertCircle size={15} className="text-rose" />
+            {optionsError}
+          </span>
+          <button
+            type="button"
+            className="btn btn-xs btn-outline-cyan"
+            onClick={handleRefreshRecommendations}
+            disabled={loadingOptions}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Loading state when options are empty */}
+      {loadingOptions && options.length === 0 && (
+        <div className="recommendations-loading-box">
+          <RefreshCw size={24} className="spin text-cyan" />
+          <span>Evaluating prescriptive mitigation options from FastAPI backend...</span>
+        </div>
+      )}
+
+      {/* Empty State when no options returned */}
+      {!loadingOptions && options.length === 0 && (
+        <div className="recommendations-empty-card">
+          <AlertCircle size={38} className="text-amber" style={{ margin: '0 auto 0.75rem auto' }} />
+          <h4>No Prescriptive Options Available</h4>
+          <p>
+            No alternative recommendations were generated for this shipment configuration. Standard baseline dispatch is recommended.
+          </p>
+          <button
+            type="button"
+            className="btn btn-xs btn-outline-cyan mt-3"
+            onClick={handleRefreshRecommendations}
+            disabled={loadingOptions}
+          >
+            <RefreshCw size={12} /> Retry Query
+          </button>
+        </div>
+      )}
+
       {/* 3-Column Prescriptive Option Cards */}
-      <div className="options-grid">
-        {(() => {
-          const minCost = Math.min(...options.map((o) => o.estimated_cost ?? 0));
-          const maxCost = Math.max(...options.map((o) => o.estimated_cost ?? 0));
-          const expectedSLA = shipment.expected_delivery_days || 14;
+      {options.length > 0 && (
+        <div className="options-grid">
+          {(() => {
+            const minCost = Math.min(...options.map((o) => o.estimated_cost ?? 0));
+            const maxCost = Math.max(...options.map((o) => o.estimated_cost ?? 0));
+            const expectedSLA = shipment.expected_delivery_days || 14;
 
-          return options.map((opt) => {
-            const isChosen = selectedOptionId === opt.id;
-            const isRecommended = Boolean(opt.recommended);
-            const { themeClass, iconBoxClass, icon, tagClass, defaultTag } = getCardTheme(opt.id);
+            return options.map((opt) => {
+              const isChosen = selectedOptionId === opt.id;
+              const isRecommended = Boolean(opt.recommended);
+              const { themeClass, iconBoxClass, icon, tagClass, defaultTag } = getCardTheme(opt.id);
 
-            return (
-              <div
-                key={opt.id}
-                id={`option-card-${opt.id}`}
-                role="button"
-                tabIndex={0}
-                aria-pressed={isChosen}
-                className={`option-card ${themeClass} ${isChosen ? 'option-card-active' : ''} ${
-                  isRecommended ? 'option-card-recommended' : ''
-                }`}
-                onClick={() => handleSelectOption(opt.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleSelectOption(opt.id);
-                  }
-                }}
-              >
-                {/* Top Bar with Strategy Tag, Selected Badge & AI Recommended Badge */}
-                <div className="option-card-top-bar">
-                  <div className="card-top-tags">
-                    <span className={`card-strategy-tag ${tagClass}`}>
-                      {opt.recommendation_tag || defaultTag}
-                    </span>
-                    {isChosen && (
-                      <span className="active-selection-badge">
-                        <Check size={11} /> SELECTED
+              return (
+                <div
+                  key={opt.id}
+                  id={`option-card-${opt.id}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isChosen}
+                  className={`option-card ${themeClass} ${isChosen ? 'option-card-active' : ''} ${
+                    isRecommended ? 'option-card-recommended' : ''
+                  }`}
+                  onClick={() => handleSelectOption(opt.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSelectOption(opt.id);
+                    }
+                  }}
+                >
+                  {/* Top Bar with Strategy Tag, Selected Badge & AI Recommended Badge */}
+                  <div className="option-card-top-bar">
+                    <div className="card-top-tags">
+                      <span className={`card-strategy-tag ${tagClass}`}>
+                        {opt.recommendation_tag || defaultTag}
                       </span>
+                      {opt.projected_delay_risk && (
+                        <span className={`badge badge-risk-${String(opt.projected_delay_risk).toLowerCase()}`}>
+                          {opt.projected_delay_risk} Risk
+                        </span>
+                      )}
+                      {isChosen && (
+                        <span className="active-selection-badge">
+                          <Check size={11} /> SELECTED
+                        </span>
+                      )}
+                    </div>
+
+                    {isRecommended && (
+                      <div className="ai-recommended-pill" title="Engineered by AI recommendation system">
+                        <Sparkles size={12} className="sparkle-anim" />
+                        <span>AI RECOMMENDED</span>
+                      </div>
                     )}
                   </div>
-
-                  {isRecommended && (
-                    <div className="ai-recommended-pill" title="Engineered by AI recommendation system">
-                      <Sparkles size={12} className="sparkle-anim" />
-                      <span>AI RECOMMENDED</span>
-                    </div>
-                  )}
-                </div>
 
                 {/* Card Header */}
                 <div className="option-card-header">
@@ -437,7 +524,7 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
                     </span>
                   </div>
 
-                  {/* 4. Risk Impact */}
+                  {/* 4. Risk Impact & Projected Delay Info */}
                   <div className="metric-tile metric-risk">
                     <div className="metric-tile-header">
                       <ShieldCheck size={14} className="metric-tile-icon text-purple" />
@@ -445,11 +532,15 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
                     </div>
                     <div className="metric-tile-value risk-value">
                       <span className="text-purple font-bold">
-                        {opt.risk_reduction?.match(/\d+%\s*to\s*\d+%/i)?.[0] || 'Risk Mitigated'}
+                        {opt.projected_delay_risk
+                          ? `${opt.projected_delay_risk} Risk`
+                          : opt.risk_reduction?.match(/\d+%\s*to\s*\d+%/i)?.[0] || 'Risk Mitigated'}
                       </span>
                     </div>
                     <span className="metric-comparison-chip chip-risk" title={opt.risk_reduction}>
-                      {opt.recommendation_tag || 'SLA Protection'}
+                      {opt.projected_delay_days != null
+                        ? `Projected Delay: ${opt.projected_delay_days}d`
+                        : opt.recommendation_tag || 'SLA Protection'}
                     </span>
                   </div>
                 </div>
@@ -483,8 +574,10 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
           });
         })()}
       </div>
+      )}
 
       {/* Visual Cost vs Delivery Time Comparison Chart */}
+      {options.length > 0 && (
       <div className="glass-panel visual-chart-section" id="cost-delivery-chart-section">
         <div className="chart-section-header">
           <div className="chart-header-title-wrap">
@@ -711,9 +804,10 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
           </div>
         </div>
       </div>
+      )}
 
       {/* 5. Live Selected Recommendation Confirmation Section */}
-      {selectedOption && (
+      {options.length > 0 && selectedOption && (
         <div className="selection-confirmation-panel" id="recommendation-confirmation-panel">
           <div className="confirmation-header-row">
             <div className="confirmation-title-group">
@@ -838,6 +932,7 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
       )}
 
       {/* Visual Trade-Off Comparison Summary Table */}
+      {options.length > 0 && (
       <div className="tradeoff-summary-box">
         <div className="summary-title-row">
           <div className="summary-title-left">
@@ -930,6 +1025,7 @@ export default function RecommendationComparator({ shipment, onOpenDecisionModal
           </table>
         </div>
       </div>
+      )}
     </div>
   );
 }

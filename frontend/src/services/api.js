@@ -669,13 +669,26 @@ export const apiService = {
   // Fetch alternative recommendations via POST /recommendations
   async getRecommendations(shipment) {
     if (!shipment) {
-      return { success: false, source: 'fallback', data: [] };
+      return { success: false, source: 'fallback', data: [], error: 'No shipment selected' };
     }
 
     const shipmentId = Number(shipment.shipment_id || 101);
-    const expectedDays = Number(shipment.expected_delivery_days || 14);
-    const daysInTransit = Number(shipment.days_in_transit || 0);
-    const shippingCost = Number(shipment.shipping_cost || 3000);
+    const expectedDays = Math.max(1, Number(
+      shipment.expected_delivery_days ??
+      shipment.scheduled_shipping_days ??
+      shipment['Days for shipping (scheduled)'] ??
+      14
+    ));
+    const daysInTransit = Math.max(0, Number(
+      shipment.days_in_transit ??
+      shipment.actual_shipping_days ??
+      shipment['Days for shipping (real)'] ??
+      0
+    ));
+    const shippingCost = Math.max(0, Number(
+      shipment.shipping_cost ??
+      (shipment.sales ? Math.round(Number(shipment.sales) * 0.15) : 3000)
+    ));
     const delayRisk = String(shipment.delay_risk || 'Medium');
 
     const payload = {
@@ -704,7 +717,7 @@ export const apiService = {
           ? json
           : (json.recommendations || json.options || json.prescriptive_options || json.data || []);
 
-        if (Array.isArray(rawOptions) && rawOptions.length > 0) {
+        if (Array.isArray(rawOptions)) {
           const parsed = rawOptions.map((opt, idx) => ({
             id: opt.id || opt.option_id || `option_${idx + 1}`,
             name: opt.name || opt.recommended_action || opt.action || 'Prescriptive Option',
@@ -718,6 +731,8 @@ export const apiService = {
               Math.max(1, expectedDays - Number(opt.transit_reduction_days ?? 2))
             ),
             risk_reduction: opt.risk_reduction || opt.impact || 'Reduces delay risk',
+            projected_delay_days: opt.projected_delay_days != null ? Number(opt.projected_delay_days) : null,
+            projected_delay_risk: opt.projected_delay_risk || null,
             recommendation_tag:
               opt.recommendation_tag ||
               (opt.recommended ? 'AI Recommended' : 'Alternative Option'),
@@ -728,12 +743,21 @@ export const apiService = {
             success: true,
             source: 'backend',
             data: parsed,
+            total: parsed.length,
             error: null
           };
         }
+      } else if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        return {
+          success: false,
+          source: 'backend_error',
+          data: [],
+          error: errJson.detail || `Server returned error (${res.status})`
+        };
       }
     } catch {
-      // Backend offline or endpoint not yet deployed - fallback cleanly
+      // Backend offline or endpoint unreachable - fallback cleanly
     }
 
     // Graceful fallback to verified sample prescriptive options
@@ -749,9 +773,11 @@ export const apiService = {
               estimated_cost: Math.round(shippingCost * 0.65),
               transit_reduction_days: Math.max(2, Math.round(expectedDays * 0.35)),
               new_delivery_days: Math.max(1, expectedDays - Math.round(expectedDays * 0.35)),
+              projected_delay_days: 0,
+              projected_delay_risk: 'Low',
               risk_reduction: `Reduces delay risk from ${shipment.delay_probability || 85}% to 8%`,
               recommendation_tag: 'Fastest Recovery',
-              recommended: false
+              recommended: delayRisk === 'High'
             },
             {
               id: 'secondary_supplier',
@@ -761,9 +787,11 @@ export const apiService = {
               estimated_cost: Math.round(shippingCost * 0.35),
               transit_reduction_days: Math.max(1, Math.round(expectedDays * 0.2)),
               new_delivery_days: Math.max(1, expectedDays - Math.round(expectedDays * 0.2)),
+              projected_delay_days: 0,
+              projected_delay_risk: 'Low',
               risk_reduction: `Reduces delay risk from ${shipment.delay_probability || 85}% to 18%`,
               recommendation_tag: 'Optimal Balance',
-              recommended: true
+              recommended: delayRisk !== 'High'
             },
             {
               id: 'delay_launch',
@@ -773,6 +801,8 @@ export const apiService = {
               estimated_cost: 350,
               transit_reduction_days: 0,
               new_delivery_days: expectedDays + 2,
+              projected_delay_days: 2,
+              projected_delay_risk: 'Medium',
               risk_reduction: 'Eliminates SLA breach penalty, extends milestone',
               recommendation_tag: 'Lowest Cost',
               recommended: false
@@ -783,7 +813,7 @@ export const apiService = {
       success: false,
       source: 'fallback',
       data: fallbackOptions,
-      error: 'Operating with verified prescriptive dataset'
+      error: 'Operating with local prescriptive dataset (FastAPI offline)'
     };
   },
 
