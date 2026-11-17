@@ -113,6 +113,27 @@ class TestSupplyPrescriptAPI(unittest.TestCase):
 
         self.assertEqual(response.status_code, 422)
 
+    def test_predict_delay_negative_transit_days(self):
+        response = client.post(
+            "/predict-delay",
+            json={
+                "expected_delivery_days": 14,
+                "days_in_transit": -1
+            }
+        )
 
+        self.assertEqual(response.status_code, 400)
+
+    def test_recommendations_negative_shipping_cost(self):
+        response = client.post(
+            "/recommendations",
+            json={
+                "expected_delivery_days": 14,
+                "days_in_transit": 11,
+                "normal_shipping_cost": -5000
+            }
+        )
+
+        self.assertEqual(response.status_code, 400)
 if __name__ == "__main__":
     unittest.main()
