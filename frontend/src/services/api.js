@@ -3,7 +3,7 @@
 // Configurable via VITE_API_URL or VITE_BACKEND_URL environment variables
 // Features safe field mapping and automatic fallback to verified DataCo sample dataset.
 
-import { initialShipments, initialOutcomes } from './mockData.js';
+import { initialShipments } from './mockData.js';
 
 export const API_BASE_URL =
   (typeof import.meta !== 'undefined' &&
@@ -920,13 +920,27 @@ export const apiService = {
     };
   },
 
-  // Record outcome
+  // Record outcome via POST /outcomes
   async recordOutcome(decisionId, actualCost, actualDeliveryDays, notes = '') {
+    const decId = Number(decisionId);
+    const cost = Number(actualCost);
+    const days = Number(actualDeliveryDays);
+
+    if (!Number.isInteger(decId) || decId <= 0) {
+      return { success: false, error: 'A valid Decision ID is required.' };
+    }
+    if (isNaN(cost) || !isFinite(cost) || cost < 0) {
+      return { success: false, error: 'Actual cost must be a non-negative number.' };
+    }
+    if (isNaN(days) || !Number.isInteger(days) || days < 0) {
+      return { success: false, error: 'Actual delivery days must be a non-negative integer.' };
+    }
+
     const payload = {
-      decision_id: Number(decisionId),
-      actual_cost: Number(actualCost),
-      actual_delivery_days: Number(actualDeliveryDays),
-      notes
+      decision_id: decId,
+      actual_cost: cost,
+      actual_delivery_days: days,
+      notes: typeof notes === 'string' ? notes : ''
     };
 
     try {
@@ -937,28 +951,53 @@ export const apiService = {
           Accept: 'application/json'
         },
         body: JSON.stringify(payload),
-        timeoutMs: 3500
+        timeoutMs: 4000
       });
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
-        return { success: true, source: 'backend', outcome: data.outcome };
+        const serverOutcome = data.outcome || data;
+        const currentOutcomes = getLocalData(STORAGE_KEY_OUTCOMES, []);
+        const filtered = currentOutcomes.filter(
+          (o) => o.outcome_id !== serverOutcome.outcome_id && o.decision_id !== decId
+        );
+        setLocalData(STORAGE_KEY_OUTCOMES, [serverOutcome, ...filtered]);
+
+        return {
+          success: true,
+          source: 'backend',
+          outcome: serverOutcome,
+          message: data.message || 'Shipment outcome recorded successfully'
+        };
+      } else if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        let errorMsg = errJson.detail || `Server returned error (${res.status})`;
+        if (typeof errorMsg !== 'string') {
+          errorMsg = JSON.stringify(errorMsg);
+        }
+        return {
+          success: false,
+          source: 'backend',
+          error: errorMsg
+        };
       }
     } catch {
-      // Fallback
+      // Backend offline or unreachable
+      return {
+        success: false,
+        source: 'offline',
+        error: 'Unable to reach the outcomes API. Please verify FastAPI backend is running.'
+      };
     }
 
-    const currentOutcomes = getLocalData(STORAGE_KEY_OUTCOMES, initialOutcomes);
-    const newOutcome = {
-      outcome_id: Date.now(),
-      ...payload
+    return {
+      success: false,
+      source: 'unknown',
+      error: 'Unexpected response from outcomes API.'
     };
-    const updated = [newOutcome, ...currentOutcomes];
-    setLocalData(STORAGE_KEY_OUTCOMES, updated);
-    return { success: true, source: 'local', outcome: newOutcome };
   },
 
-  // Get outcomes
+  // Get outcomes via GET /outcomes
   async getOutcomes() {
     try {
       const res = await apiFetch('/outcomes', {
@@ -969,12 +1008,35 @@ export const apiService = {
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
-        return { source: 'backend', data: data.outcomes || [] };
+        const list = Array.isArray(data.outcomes) ? data.outcomes : [];
+        setLocalData(STORAGE_KEY_OUTCOMES, list);
+        return {
+          success: true,
+          source: 'backend',
+          data: list,
+          total: data.total ?? list.length,
+          error: null
+        };
+      } else if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        return {
+          success: false,
+          source: 'backend_error',
+          data: [],
+          total: 0,
+          error: errJson.detail || `Failed to fetch outcomes (${res.status})`
+        };
       }
     } catch {
-      // Fallback
+      // Fallback to local cache if offline
     }
-    const local = getLocalData(STORAGE_KEY_OUTCOMES, initialOutcomes);
-    return { source: 'local', data: local };
+    const local = getLocalData(STORAGE_KEY_OUTCOMES, []);
+    return {
+      success: false,
+      source: 'local',
+      data: local,
+      total: local.length,
+      error: 'Backend is offline. Showing locally cached outcomes.'
+    };
   }
 };

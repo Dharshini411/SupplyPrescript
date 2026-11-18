@@ -165,7 +165,20 @@ export default function App() {
   };
 
   const handleOutcomeRecorded = (newOutcome) => {
-    setOutcomes((prev) => [newOutcome, ...prev]);
+    setOutcomes((prev) => {
+      const filtered = prev.filter(
+        (o) => o.decision_id !== newOutcome.decision_id && o.outcome_id !== newOutcome.outcome_id
+      );
+      return [newOutcome, ...filtered];
+    });
+    // Resync outcome history from backend to guarantee complete parity with SQLite
+    apiService.getOutcomes().then((res) => {
+      if (res && Array.isArray(res.data)) {
+        setOutcomes(res.data);
+      }
+    }).catch((err) => {
+      console.warn('Background sync of outcomes after save:', err);
+    });
   };
 
   return (
