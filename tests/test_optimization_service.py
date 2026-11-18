@@ -39,6 +39,13 @@ class TestOptimizationService(unittest.TestCase):
         with self.assertRaises(ValueError):
             generate_recommendations("Critical", 5000, 14, 11)
 
+    def test_nan_shipping_cost_raises_error(self):
+        with self.assertRaises(ValueError):
+            generate_recommendations("Medium", float("nan"), 14, 11)
 
+    def test_infinite_shipping_cost_raises_error(self):
+        with self.assertRaises(ValueError):
+            generate_recommendations("Medium", float("inf"), 14, 11)
+            
 if __name__ == "__main__":
     unittest.main()

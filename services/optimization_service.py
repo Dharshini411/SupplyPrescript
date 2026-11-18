@@ -1,3 +1,4 @@
+import math
 
 def generate_recommendations(
     delay_risk: str,
@@ -9,6 +10,9 @@ def generate_recommendations(
     Rule-based recommendations.
     Delivery-time reductions are temporary illustrative assumptions.
     """
+
+    if not math.isfinite(normal_shipping_cost):
+        raise ValueError("Shipping cost must be a finite number")
 
     if normal_shipping_cost < 0:
         raise ValueError("Shipping cost cannot be negative")
