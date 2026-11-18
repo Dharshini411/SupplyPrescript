@@ -3,7 +3,7 @@
 // Configurable via VITE_API_URL or VITE_BACKEND_URL environment variables
 // Features safe field mapping and automatic fallback to verified DataCo sample dataset.
 
-import { initialShipments, initialDecisions, initialOutcomes } from './mockData.js';
+import { initialShipments, initialOutcomes } from './mockData.js';
 
 export const API_BASE_URL =
   (typeof import.meta !== 'undefined' &&
@@ -817,7 +817,7 @@ export const apiService = {
     };
   },
 
-  // Save manager decision
+  // Save manager decision via POST /decisions
   async saveDecision(shipmentId, selectedOption, estimatedCost, notes = '') {
     const payload = {
       shipment_id: Number(shipmentId),
@@ -838,30 +838,46 @@ export const apiService = {
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
-        return { success: true, source: 'backend', decision: data.decision };
+        const enriched = {
+          ...data.decision,
+          notes: notes || ''
+        };
+        // Update local cache
+        const currentDecisions = getLocalData(STORAGE_KEY_DECISIONS, []);
+        const updated = [enriched, ...currentDecisions.filter(d => d.decision_id !== enriched.decision_id)];
+        setLocalData(STORAGE_KEY_DECISIONS, updated);
+
+        return {
+          success: true,
+          source: 'backend',
+          decision: enriched,
+          message: data.message || 'Manager decision saved successfully'
+        };
+      } else if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        return {
+          success: false,
+          source: 'backend',
+          error: errJson.detail || `Server returned error (${res.status})`
+        };
       }
     } catch {
-      // Fallback to local storage persistence
+      // Backend offline or unreachable
+      return {
+        success: false,
+        source: 'offline',
+        error: 'Unable to reach the decisions API. Please verify FastAPI backend is running.'
+      };
     }
 
-    // Local persistence fallback
-    const currentDecisions = getLocalData(STORAGE_KEY_DECISIONS, initialDecisions);
-    const newDecision = {
-      decision_id: Date.now(),
-      shipment_id: Number(shipmentId),
-      selected_option: selectedOption,
-      estimated_cost: Number(estimatedCost),
-      notes: notes || 'Prescription confirmed by supply chain operations.',
-      recorded_at: new Date().toISOString(),
-      status: 'Active'
+    return {
+      success: false,
+      source: 'unknown',
+      error: 'Unexpected response from decisions API.'
     };
-    const updated = [newDecision, ...currentDecisions];
-    setLocalData(STORAGE_KEY_DECISIONS, updated);
-
-    return { success: true, source: 'local', decision: newDecision };
   },
 
-  // Get decisions history
+  // Get decisions history via GET /decisions
   async getDecisions() {
     try {
       const res = await apiFetch('/decisions', {
@@ -872,13 +888,36 @@ export const apiService = {
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
-        return { source: 'backend', data: data.decisions || [] };
+        const list = Array.isArray(data.decisions) ? data.decisions : [];
+        setLocalData(STORAGE_KEY_DECISIONS, list);
+        return {
+          success: true,
+          source: 'backend',
+          data: list,
+          total: data.total ?? list.length,
+          error: null
+        };
+      } else if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        return {
+          success: false,
+          source: 'backend_error',
+          data: [],
+          total: 0,
+          error: errJson.detail || `Failed to fetch decisions (${res.status})`
+        };
       }
     } catch {
-      // Fallback
+      // Fallback to local cache if offline
     }
-    const local = getLocalData(STORAGE_KEY_DECISIONS, initialDecisions);
-    return { source: 'local', data: local };
+    const local = getLocalData(STORAGE_KEY_DECISIONS, []);
+    return {
+      success: false,
+      source: 'local',
+      data: local,
+      total: local.length,
+      error: 'Backend is offline. Showing locally cached decisions.'
+    };
   },
 
   // Record outcome

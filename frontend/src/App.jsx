@@ -154,6 +154,14 @@ export default function App() {
 
   const handleDecisionSaved = (newDecision) => {
     setDecisions((prev) => [newDecision, ...prev]);
+    // Resync decision history from backend to guarantee complete parity with SQLite
+    apiService.getDecisions().then((res) => {
+      if (res && Array.isArray(res.data)) {
+        setDecisions(res.data);
+      }
+    }).catch((err) => {
+      console.warn('Background sync of decisions after save:', err);
+    });
   };
 
   const handleOutcomeRecorded = (newOutcome) => {
@@ -301,6 +309,11 @@ export default function App() {
             <DecisionHistory
               decisions={decisions}
               outcomes={outcomes}
+              shipments={shipments}
+              loading={loading}
+              error={error}
+              dataSource={dataSource}
+              onRefresh={handleReload}
               onOutcomeRecorded={handleOutcomeRecorded}
             />
           </div>

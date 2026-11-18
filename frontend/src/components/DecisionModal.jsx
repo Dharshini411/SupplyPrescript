@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { X, CheckCircle, AlertCircle, DollarSign, ShieldCheck, Loader2 } from 'lucide-react';
 import { apiService } from '../services/api';
 
@@ -12,6 +12,7 @@ export default function DecisionModal({
   const [cost, setCost] = useState(option?.estimated_cost || 0);
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
 
@@ -20,49 +21,80 @@ export default function DecisionModal({
 
   if (currentTargetKey && currentTargetKey !== prevTargetKey) {
     setPrevTargetKey(currentTargetKey);
-    setCost(option.estimated_cost || 0);
+    setCost(option?.estimated_cost || 0);
     setNotes('');
     setError(null);
     setSuccessMessage(null);
+    setIsSubmitting(false);
   }
+
+  useEffect(() => {
+    isSubmittingRef.current = false;
+  }, [currentTargetKey]);
 
   if (!isOpen || !shipment || !option) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError(null);
+    if (isSubmitting || isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
+    setError(null);
 
     try {
+      const shipmentId = Number(shipment.shipment_id);
+      if (!shipmentId || isNaN(shipmentId)) {
+        setError('Invalid shipment identifier.');
+        setIsSubmitting(false);
+        isSubmittingRef.current = false;
+        return;
+      }
+
+      const numericCost = Number(cost);
+      if (isNaN(numericCost) || numericCost < 0) {
+        setError('Estimated cost must be a non-negative number.');
+        setIsSubmitting(false);
+        isSubmittingRef.current = false;
+        return;
+      }
+
       // Map option ID to backend Literal: "air_freight" | "secondary_supplier" | "delay_launch"
       let backendOption = 'secondary_supplier';
-      if (option.id === 'air_freight') backendOption = 'air_freight';
-      else if (option.id === 'delay_launch') backendOption = 'delay_launch';
+      const optId = String(option.id || '').toLowerCase();
+      if (optId.includes('air')) {
+        backendOption = 'air_freight';
+      } else if (optId.includes('delay') || optId.includes('sla')) {
+        backendOption = 'delay_launch';
+      } else {
+        backendOption = 'secondary_supplier';
+      }
 
       const res = await apiService.saveDecision(
-        shipment.shipment_id,
+        shipmentId,
         backendOption,
-        Number(cost),
+        numericCost,
         notes
       );
 
       if (res.success) {
-        setSuccessMessage('Prescription decision committed to closed-loop database!');
+        setSuccessMessage(res.message || 'Prescription decision committed to closed-loop database!');
         setTimeout(() => {
           onDecisionSaved({
             ...res.decision,
             product: shipment.product,
-            option_title: option.name
+            option_title: option.name,
+            notes: notes || res.decision?.notes
           });
           onClose();
         }, 1200);
       } else {
-        setError('Failed to record decision. Please check backend status.');
+        setError(res.error || 'Failed to record decision. Please check backend status.');
       }
     } catch (err) {
       setError(err.message || 'An error occurred while saving.');
     } finally {
       setIsSubmitting(false);
+      isSubmittingRef.current = false;
     }
   };
 
