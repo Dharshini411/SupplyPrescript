@@ -10,6 +10,7 @@ class Decision(Base):
     shipment_id = Column(Integer, nullable=False)
     selected_option = Column(String, nullable=False)
     estimated_cost = Column(Float, nullable=False)
+    estimated_delivery_days = Column(Integer, nullable=True)
     recorded_at = Column(String, nullable=False)
 
 

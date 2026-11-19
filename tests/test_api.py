@@ -2,13 +2,56 @@
 import unittest
 
 from fastapi.testclient import TestClient
-from main import app
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
+from main import app
+from database import Base, get_db
+from models import Decision, Outcome
+
+
+# Create a separate in-memory test database.
+test_engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool
+)
+
+TestingSessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    bind=test_engine
+)
+
+
+def override_get_db():
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+# Use the temporary database for API tests.
+app.dependency_overrides[get_db] = override_get_db
 
 client = TestClient(app)
 
 
 class TestSupplyPrescriptAPI(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        Base.metadata.create_all(bind=test_engine)
+        super().setUpClass()
+
+    def setUp(self):
+        db = TestingSessionLocal()
+        db.query(Outcome).delete()
+        db.query(Decision).delete()
+        db.commit()
+        db.close()
 
     def test_home_endpoint(self):
         response = client.get("/")
@@ -135,5 +178,127 @@ class TestSupplyPrescriptAPI(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+
+    def test_delivery_evaluation_slower_than_estimated(self):
+        decision_response = client.post(
+            "/decisions",
+            json={
+                "shipment_id": 101,
+                "selected_option": "air_freight",
+                "estimated_cost": 12500,
+                "estimated_delivery_days": 9
+            }
+        )
+
+        self.assertEqual(decision_response.status_code, 200)
+
+        decision_id = decision_response.json()["decision"]["decision_id"]
+
+        outcome_response = client.post(
+            "/outcomes",
+            json={
+                "decision_id": decision_id,
+                "actual_cost": 13000,
+                "actual_delivery_days": 11,
+                "notes": "Testing slower delivery"
+            }
+        )
+
+        self.assertEqual(outcome_response.status_code, 200)
+
+        response = client.get(
+            f"/decisions/{decision_id}/evaluation"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["delivery_difference_days"], 2
+        )
+        self.assertEqual(
+            response.json()["delivery_status"],
+            "Slower than estimated"
+        )
+
+    def test_delivery_evaluation_faster_than_estimated(self):
+        decision_response = client.post(
+            "/decisions",
+            json={
+                "shipment_id": 101,
+                "selected_option": "air_freight",
+                "estimated_cost": 12500,
+                "estimated_delivery_days": 9
+            }
+        )
+
+        self.assertEqual(decision_response.status_code, 200)
+
+        decision_id = decision_response.json()["decision"]["decision_id"]
+
+        outcome_response = client.post(
+            "/outcomes",
+            json={
+                "decision_id": decision_id,
+                "actual_cost": 12000,
+                "actual_delivery_days": 7,
+                "notes": "Testing faster delivery"
+            }
+        )
+
+        self.assertEqual(outcome_response.status_code, 200)
+
+        response = client.get(
+            f"/decisions/{decision_id}/evaluation"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["delivery_difference_days"], -2
+        )
+        self.assertEqual(
+            response.json()["delivery_status"],
+            "Faster than estimated"
+        )
+
+    def test_delivery_evaluation_on_time(self):
+        decision_response = client.post(
+            "/decisions",
+            json={
+                "shipment_id": 101,
+                "selected_option": "air_freight",
+                "estimated_cost": 12500,
+                "estimated_delivery_days": 9
+            }
+        )
+
+        self.assertEqual(decision_response.status_code, 200)
+
+        decision_id = decision_response.json()["decision"]["decision_id"]
+
+        outcome_response = client.post(
+            "/outcomes",
+            json={
+                "decision_id": decision_id,
+                "actual_cost": 12500,
+                "actual_delivery_days": 9,
+                "notes": "Testing on-time delivery"
+            }
+        )
+
+        self.assertEqual(outcome_response.status_code, 200)
+
+        response = client.get(
+            f"/decisions/{decision_id}/evaluation"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["delivery_difference_days"], 0
+        )
+        self.assertEqual(
+            response.json()["delivery_status"],
+            "On time"
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

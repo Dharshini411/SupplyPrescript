@@ -108,6 +108,7 @@ class DecisionRequest(BaseModel):
         "delay_launch"
     ]
     estimated_cost: float
+    estimated_delivery_days: int
     
 
 @app.post("/recommendations")
@@ -161,10 +162,17 @@ def save_decision(
             detail="Estimated cost cannot be negative"
         )
 
+    if decision.estimated_delivery_days <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Estimated delivery days must be greater than zero"
+        )
+
     record = Decision(
         shipment_id=decision.shipment_id,
         selected_option=decision.selected_option,
         estimated_cost=decision.estimated_cost,
+        estimated_delivery_days=decision.estimated_delivery_days,
         recorded_at=datetime.now(timezone.utc).isoformat()
     )
 
@@ -179,10 +187,10 @@ def save_decision(
             "shipment_id": record.shipment_id,
             "selected_option": record.selected_option,
             "estimated_cost": record.estimated_cost,
+            "estimated_delivery_days": record.estimated_delivery_days,
             "recorded_at": record.recorded_at
         }
     }
-
 
 @app.get("/decisions")
 def get_decisions(db: Session = Depends(get_db)):
@@ -200,6 +208,7 @@ def get_decisions(db: Session = Depends(get_db)):
                 "shipment_id": item.shipment_id,
                 "selected_option": item.selected_option,
                 "estimated_cost": item.estimated_cost,
+                "estimated_delivery_days": item.estimated_delivery_days,
                 "recorded_at": item.recorded_at
             }
             for item in records
@@ -288,7 +297,6 @@ def evaluate_decision(
     decision_id: int,
     db: Session = Depends(get_db)
 ):
-    # Find the manager's decision.
     decision = (
         db.query(Decision)
         .filter(Decision.decision_id == decision_id)
@@ -301,7 +309,6 @@ def evaluate_decision(
             detail="Decision not found"
         )
 
-    # Find the recorded actual outcome.
     outcome = (
         db.query(Outcome)
         .filter(Outcome.decision_id == decision_id)
@@ -315,7 +322,7 @@ def evaluate_decision(
             detail="No outcome recorded for this decision"
         )
 
-    # Compare estimated and actual costs.
+    # Cost evaluation
     cost_difference = outcome.actual_cost - decision.estimated_cost
 
     percentage_difference = (
@@ -324,9 +331,28 @@ def evaluate_decision(
         else None
     )
 
+    # Delivery evaluation
+    delivery_difference = None
+    delivery_status = "Unavailable"
+
+    if decision.estimated_delivery_days is not None:
+        delivery_difference = (
+            outcome.actual_delivery_days
+            - decision.estimated_delivery_days
+        )
+
+        delivery_status = (
+            "Slower than estimated"
+            if delivery_difference > 0
+            else "Faster than estimated"
+            if delivery_difference < 0
+            else "On time"
+        )
+
     return {
         "decision_id": decision_id,
         "selected_option": decision.selected_option,
+
         "estimated_cost": decision.estimated_cost,
         "actual_cost": outcome.actual_cost,
         "cost_difference": round(cost_difference, 2),
@@ -342,5 +368,9 @@ def evaluate_decision(
             if cost_difference < 0
             else "On budget"
         ),
-        "actual_delivery_days": outcome.actual_delivery_days
+
+        "estimated_delivery_days": decision.estimated_delivery_days,
+        "actual_delivery_days": outcome.actual_delivery_days,
+        "delivery_difference_days": delivery_difference,
+        "delivery_status": delivery_status
     }
