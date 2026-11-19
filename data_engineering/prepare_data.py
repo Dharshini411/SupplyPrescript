@@ -10,6 +10,7 @@ Steps included so far:
   4. Combine order items into one row per order
   5. Run data quality checks (the script stops if any check fails)
   6. Write the clean order table to data/clean/shipments_clean.csv
+  7. Remove extra spaces from text values (3 region names had them)
 """
 
 from pathlib import Path
@@ -51,6 +52,34 @@ def select_columns(raw):
     if missing:
         raise ValueError(f"Expected columns not found in the raw file: {missing}")
     return raw[list(RENAME)].rename(columns=RENAME)
+
+
+# Text columns whose values are compared and grouped later, so stray spaces must go
+TEXT_COLUMNS = ["customer_segment", "market", "order_region", "order_country", "order_state",
+                "order_city", "shipping_mode", "delivery_status", "order_status"]
+
+
+def tidy_text(values):
+    """Remove spaces at the start and end, and turn repeated spaces into one."""
+    return values.str.replace(r"\s+", " ", regex=True).str.strip()
+
+
+def clean_text(items):
+    """Remove extra spaces from text values.
+
+    Example: 'US Center ' and 'South of  USA ' in order_region. A model or an API would
+    otherwise treat 'US Center' as a different, unknown region.
+    Returns the cleaned items and how many different values were changed per column.
+    """
+    items = items.copy()
+    changed = {}
+    for column in TEXT_COLUMNS:
+        tidy = tidy_text(items[column])
+        count = items.loc[items[column] != tidy, column].nunique()
+        if count:
+            changed[column] = int(count)
+        items[column] = tidy
+    return items, changed
 
 
 DATE_FORMAT = "%m/%d/%Y %H:%M"  # month first, e.g. 1/31/2018 22:56
@@ -139,6 +168,8 @@ def run_checks(items, orders):
     check("total sales matches the items", abs(orders["total_sales"].sum() - items["sales"].sum()) < 1)
     check("total profit matches the items", abs(orders["total_profit"].sum() - items["profit"].sum()) < 1)
     check("item count matches the items", orders["n_items"].sum() == len(items))
+    check("no extra spaces in text values",
+          all((orders[col] == tidy_text(orders[col])).all() for col in TEXT_COLUMNS))
     return passed
 
 
@@ -168,6 +199,7 @@ def main():
     raw = load_raw(DEFAULT_INPUT)
     items = select_columns(raw)
     kept_columns = items.shape[1]
+    items, fixed = clean_text(items)
     items = flag_cancelled_orders(add_delay_days(parse_dates(items)))
     orders = build_orders(items)
     passed = run_checks(items, orders)
@@ -178,6 +210,12 @@ def main():
     print(f"Orders (one row per order): {len(orders):,}")
     print(f"  shipped:          {len(shipped):,}")
     print(f"  cancelled/fraud:  {len(orders) - len(shipped):,}")
+
+    print("\nExtra spaces removed from text values:")
+    for column, count in fixed.items():
+        print(f"  {column}: {count} different values")
+    if not fixed:
+        print("  none")
 
     print(f"\nQuality checks passed: {len(passed)}")
     for name in passed:
