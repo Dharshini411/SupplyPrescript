@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import {
   CheckCircle,
   PlusCircle,
@@ -14,7 +14,8 @@ import {
   DollarSign,
   Loader2,
   CheckCircle2,
-  Sparkles
+  Layers,
+  Filter
 } from 'lucide-react';
 import { apiService } from '../services/api';
 
@@ -37,6 +38,7 @@ export default function DecisionHistory({
   const [formError, setFormError] = useState(null);
   const [validationError, setValidationError] = useState(null);
   const [successNotice, setSuccessNotice] = useState(null);
+  const [outcomeFilter, setOutcomeFilter] = useState('all'); // 'all' | 'verified' | 'pending'
 
   const getOptionBadge = (optionKey) => {
     switch (optionKey) {
@@ -136,20 +138,89 @@ export default function DecisionHistory({
     }
   };
 
-  // High-level metrics for closed-loop outcomes
-  const verifiedCount = outcomes.length;
-  const decisionsCount = decisions.length;
-  const verifiedPct = decisionsCount ? Math.round((verifiedCount / decisionsCount) * 100) : 0;
-  const totalAuthorized = decisions.reduce((sum, d) => sum + (Number(d.estimated_cost) || 0), 0);
-  const totalActual = outcomes.reduce((sum, o) => sum + (Number(o.actual_cost) || 0), 0);
+  // High-level analytics and KPI calculations for closed-loop outcomes
+  const analytics = useMemo(() => {
+    const decisionsCount = decisions.length;
+    const verifiedCount = outcomes.length;
+    const pendingCount = Math.max(0, decisionsCount - verifiedCount);
+    const verifiedPct = decisionsCount ? Math.round((verifiedCount / decisionsCount) * 100) : 0;
+    const totalAuthorizedAll = decisions.reduce((sum, d) => sum + (Number(d.estimated_cost) || 0), 0);
+    const totalActualIncurred = outcomes.reduce((sum, o) => sum + (Number(o.actual_cost) || 0), 0);
+
+    let verifiedBudgetSum = 0;
+    let successfulCount = 0;
+
+    outcomes.forEach((o) => {
+      const matchedDec = decisions.find((d) => d.decision_id === o.decision_id);
+      const matchedShip = shipments.find((s) => s.shipment_id === matchedDec?.shipment_id);
+
+      if (matchedDec) {
+        const estCost = Number(matchedDec.estimated_cost) || 0;
+        const actCost = Number(o.actual_cost) || 0;
+        verifiedBudgetSum += estCost;
+
+        const costTargetMet = actCost <= estCost;
+        const timeTargetMet =
+          matchedShip?.expected_delivery_days != null &&
+          Number(o.actual_delivery_days) <= Number(matchedShip.expected_delivery_days);
+
+        if (costTargetMet || timeTargetMet) {
+          successfulCount += 1;
+        }
+      }
+    });
+
+    const netSavings = verifiedBudgetSum - totalActualIncurred;
+    const savingsPct = verifiedBudgetSum > 0 ? Math.round((Math.abs(netSavings) / verifiedBudgetSum) * 100) : 0;
+    const successRate = verifiedCount > 0 ? Math.round((successfulCount / verifiedCount) * 100) : 0;
+    const isPositiveSavings = netSavings >= 0;
+
+    return {
+      decisionsCount,
+      verifiedCount,
+      pendingCount,
+      verifiedPct,
+      totalAuthorizedAll,
+      totalActualIncurred,
+      verifiedBudgetSum,
+      successfulCount,
+      successRate,
+      netSavings,
+      savingsPct,
+      isPositiveSavings
+    };
+  }, [decisions, outcomes, shipments]);
+
+  const {
+    decisionsCount,
+    verifiedCount,
+    pendingCount,
+    verifiedPct,
+    totalAuthorizedAll,
+    totalActualIncurred,
+    verifiedBudgetSum,
+    successfulCount,
+    successRate,
+    netSavings,
+    savingsPct,
+    isPositiveSavings
+  } = analytics;
+
+  // Filtered decisions list
+  const filteredDecisions = decisions.filter((dec) => {
+    const hasOutcome = outcomes.some((o) => o.decision_id === dec.decision_id);
+    if (outcomeFilter === 'verified') return hasOutcome;
+    if (outcomeFilter === 'pending') return !hasOutcome;
+    return true;
+  });
 
   return (
     <div className="glass-panel decisions-section" id="decision-audit-log">
       <div className="decisions-header">
         <div className="decisions-header-left">
-          <h3>Closed-Loop Prescriptive Decision & Outcome Log</h3>
+          <h3>Closed-Loop Prescriptive Decision & Outcome Analytics</h3>
           <p className="decisions-subtitle">
-            Audit history of manager interventions, authorized budgets, and verified post-delivery outcomes.
+            Audit history of operational interventions, authorized budgets, and verified post-delivery closed-loop analytics.
           </p>
         </div>
 
@@ -242,35 +313,106 @@ export default function DecisionHistory({
         </div>
       )}
 
-      {/* Closed-Loop KPI Overview Bar */}
-      {decisions.length > 0 && (
-        <div className="outcome-summary-bar">
-          <div className="outcome-summary-item">
-            <ShieldCheck size={16} className="text-cyan" />
-            <span>Audit Fulfillment Rate:</span>
-            <span className="outcome-summary-value">{verifiedPct}% ({verifiedCount}/{decisionsCount})</span>
-          </div>
-          <div className="outcome-summary-item">
-            <DollarSign size={16} className="text-cyan" />
-            <span>Total Authorized Budget:</span>
-            <span className="outcome-summary-value">${totalAuthorized.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-          </div>
-          <div className="outcome-summary-item">
-            <DollarSign size={16} className="text-green" />
-            <span>Verified Actual Incurred:</span>
-            <span className="outcome-summary-value text-green">${totalActual.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-          </div>
-          {verifiedCount > 0 && (
-            <div className="outcome-summary-item">
-              <Sparkles size={16} className="text-cyan" />
-              <span>Net Variance:</span>
-              <span className={`outcome-summary-value ${totalActual <= totalAuthorized ? 'text-green' : 'text-rose'}`}>
-                {totalActual <= totalAuthorized
-                  ? `-$${(totalAuthorized - totalActual).toFixed(2)} (Savings)`
-                  : `+$${(totalActual - totalAuthorized).toFixed(2)} (Over Budget)`}
+      {/* Closed-Loop Outcome Analytics KPI Cards (Requirement 8) */}
+      {decisionsCount > 0 && (
+        <div className="kpi-grid mb-6">
+          {/* KPI Card 1: Total Operational Decisions */}
+          <div className="glass-panel kpi-card kpi-card-cyan highlight-cyan">
+            <div className="kpi-card-header">
+              <div className="kpi-icon-wrapper cyan">
+                <Layers size={20} />
+              </div>
+              <span className="kpi-pill cyan">Operational Log</span>
+            </div>
+            <div className="kpi-info">
+              <span className="kpi-label">Total Decisions</span>
+              <div className="kpi-value-row">
+                <span className="kpi-value text-cyan">{decisionsCount}</span>
+                <span className="kpi-unit">authorized</span>
+              </div>
+              <div className="kpi-trend trend-cyan" title="Decisions awaiting fulfillment resolution">
+                <Clock size={12} />
+                <span>{pendingCount} pending fulfillment</span>
+              </div>
+              <span className="kpi-subtext">
+                Authorized budget: ${totalAuthorizedAll.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
               </span>
             </div>
-          )}
+          </div>
+
+          {/* KPI Card 2: Successful Decisions */}
+          <div className="glass-panel kpi-card kpi-card-green highlight-green">
+            <div className="kpi-card-header">
+              <div className="kpi-icon-wrapper green">
+                <Award size={20} />
+              </div>
+              <span className="kpi-pill green">Target Met</span>
+            </div>
+            <div className="kpi-info">
+              <span className="kpi-label">Successful Decisions</span>
+              <div className="kpi-value-row">
+                <span className="kpi-value text-green">{successfulCount}</span>
+                <span className="kpi-unit">{verifiedCount > 0 ? `of ${verifiedCount}` : 'outcomes'}</span>
+              </div>
+              <div className="kpi-trend trend-green" title="Percentage of verified decisions meeting cost or delivery targets">
+                <CheckCircle size={12} />
+                <span>{successRate}% operational target met</span>
+              </div>
+              <span className="kpi-subtext">Within authorized budget or on schedule</span>
+            </div>
+          </div>
+
+          {/* KPI Card 3: Net Cost Savings */}
+          <div className={`glass-panel kpi-card ${isPositiveSavings ? 'kpi-card-purple highlight-purple' : 'kpi-card-amber highlight-amber'}`}>
+            <div className="kpi-card-header">
+              <div className={`kpi-icon-wrapper ${isPositiveSavings ? 'purple' : 'amber'}`}>
+                {isPositiveSavings ? <TrendingDown size={20} /> : <TrendingUp size={20} />}
+              </div>
+              <span className={`kpi-pill ${isPositiveSavings ? 'purple' : 'amber'}`}>
+                {isPositiveSavings ? 'Cost Savings' : 'Cost Variance'}
+              </span>
+            </div>
+            <div className="kpi-info">
+              <span className="kpi-label">Net Cost Savings</span>
+              <div className="kpi-value-row">
+                <span className={`kpi-value ${isPositiveSavings ? 'text-purple' : 'text-amber'}`}>
+                  {isPositiveSavings
+                    ? `+$${netSavings.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
+                    : `-$${Math.abs(netSavings).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                </span>
+                <span className="kpi-unit">{isPositiveSavings ? 'saved' : 'over budget'}</span>
+              </div>
+              <div className={`kpi-trend ${isPositiveSavings ? 'trend-purple' : 'trend-amber'}`} title="Cumulative variance vs authorized budget across verified outcomes">
+                <DollarSign size={12} />
+                <span>{savingsPct}% variance vs authorized</span>
+              </div>
+              <span className="kpi-subtext">
+                Actual: ${totalActualIncurred.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} vs Budget: ${verifiedBudgetSum.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+              </span>
+            </div>
+          </div>
+
+          {/* KPI Card 4: Audit Fulfillment Rate */}
+          <div className="glass-panel kpi-card kpi-card-amber highlight-amber">
+            <div className="kpi-card-header">
+              <div className="kpi-icon-wrapper amber">
+                <ShieldCheck size={20} />
+              </div>
+              <span className="kpi-pill amber">Closed-Loop</span>
+            </div>
+            <div className="kpi-info">
+              <span className="kpi-label">Audit Fulfillment Rate</span>
+              <div className="kpi-value-row">
+                <span className="kpi-value text-amber">{verifiedPct}%</span>
+                <span className="kpi-unit">verified</span>
+              </div>
+              <div className="kpi-trend trend-amber" title="Verified post-delivery outcomes recorded in SQLite">
+                <CheckCircle2 size={12} />
+                <span>{verifiedCount} of {decisionsCount} completed</span>
+              </div>
+              <span className="kpi-subtext">Closed-loop post-delivery verification</span>
+            </div>
+          </div>
         </div>
       )}
 
@@ -306,13 +448,49 @@ export default function DecisionHistory({
         </div>
       )}
 
+      {/* Decisions List & Filter Bar */}
+      {decisions.length > 0 && (
+        <div className="decisions-filter-bar">
+          <div className="decisions-filter-chips">
+            <button
+              type="button"
+              className={`btn btn-xs ${outcomeFilter === 'all' ? 'btn-primary' : 'btn-outline-cyan'}`}
+              onClick={() => setOutcomeFilter('all')}
+            >
+              <Filter size={11} />
+              <span>All Decisions ({decisions.length})</span>
+            </button>
+            <button
+              type="button"
+              className={`btn btn-xs ${outcomeFilter === 'verified' ? 'btn-primary' : 'btn-outline-cyan'}`}
+              onClick={() => setOutcomeFilter('verified')}
+            >
+              <CheckCircle2 size={11} />
+              <span>Verified Outcomes ({verifiedCount})</span>
+            </button>
+            <button
+              type="button"
+              className={`btn btn-xs ${outcomeFilter === 'pending' ? 'btn-primary' : 'btn-outline-cyan'}`}
+              onClick={() => setOutcomeFilter('pending')}
+            >
+              <Clock size={11} />
+              <span>Pending Fulfillment ({pendingCount})</span>
+            </button>
+          </div>
+
+          <span className="text-xs text-muted">
+            Showing {filteredDecisions.length} of {decisions.length} records
+          </span>
+        </div>
+      )}
+
       <div className="decisions-list">
-        {decisions.map((dec) => {
+        {filteredDecisions.map((dec) => {
           const matchedShipment = shipments.find((s) => s.shipment_id === dec.shipment_id);
           const outcome = outcomes.find((o) => o.decision_id === dec.decision_id);
           const isRecording = activeDecisionId === dec.decision_id;
 
-          // Cost comparisons
+          // Cost comparisons (Requirement 5 & 6)
           const estCost = Number(dec.estimated_cost) || 0;
           const actCost = outcome ? (Number(outcome.actual_cost) || 0) : null;
           const costDiff = outcome != null ? Number((actCost - estCost).toFixed(2)) : null;
@@ -348,10 +526,45 @@ export default function DecisionHistory({
                       <CheckCircle size={12} />
                       Authorized
                     </span>
-                    {outcome && (
-                      <span className="badge badge-tag" style={{ borderColor: 'rgba(52, 211, 153, 0.4)', color: '#34d399' }}>
-                        <Award size={11} />
-                        Outcome Verified
+
+                    {/* Outcome Status Indicators (Requirement 7) */}
+                    {outcome ? (
+                      <>
+                        <span className="badge badge-risk-low" title="Closed-loop verified outcome recorded">
+                          <CheckCircle2 size={11} />
+                          Fulfilled & Verified
+                        </span>
+                        {costDiff != null && (
+                          <span
+                            className={`badge ${costDiff <= 0 ? 'badge-risk-low' : 'badge-risk-high'}`}
+                            title={costDiff <= 0 ? `Under authorized budget by $${Math.abs(costDiff)}` : `Over budget by $${costDiff}`}
+                          >
+                            {costDiff <= 0 ? <TrendingDown size={11} /> : <TrendingUp size={11} />}
+                            {costDiff < 0
+                              ? `-$${costDiffAbs.toFixed(0)} (${costPct}% Saved)`
+                              : costDiff === 0
+                              ? 'Exact Budget'
+                              : `+$${costDiff.toFixed(0)} Overrun`}
+                          </span>
+                        )}
+                        {timeDiff != null && (
+                          <span
+                            className={`badge ${timeDiff <= 0 ? 'badge-risk-low' : 'badge-risk-medium'}`}
+                            title={timeDiff <= 0 ? 'Delivered within scheduled transit days' : 'Delivered past scheduled transit days'}
+                          >
+                            <Clock size={11} />
+                            {timeDiff < 0
+                              ? `${Math.abs(timeDiff)}d Early`
+                              : timeDiff === 0
+                              ? 'On Schedule'
+                              : `+${timeDiff}d Delayed`}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="badge badge-risk-medium" title="Awaiting actual post-delivery outcome">
+                        <Clock size={11} />
+                        Pending Fulfillment
                       </span>
                     )}
                   </div>
@@ -387,11 +600,11 @@ export default function DecisionHistory({
                         <span className="outcome-title">Closed-Loop Verified Outcome</span>
                       </div>
                       <span className="decision-id-tag" style={{ color: '#34d399' }}>
-                        Outcome ID #{outcome.outcome_id}
+                        Outcome Audit #{outcome.outcome_id}
                       </span>
                     </div>
 
-                    {/* Estimated vs Actual Cost & Delivery Time Comparisons */}
+                    {/* Estimated vs Actual Cost & Delivery Time Comparisons (Requirement 5 & 6) */}
                     <div className="outcome-stats-grid">
                       {/* Cost Comparison Box */}
                       <div className="outcome-stat-box">
@@ -400,13 +613,13 @@ export default function DecisionHistory({
                           ${actCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                         <span className="outcome-stat-sub text-muted">
-                          Budget: ${estCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          Authorized Budget: ${estCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       </div>
 
                       {/* Cost Variance Box */}
                       <div className="outcome-stat-box">
-                        <span className="outcome-stat-label">Cost Variance</span>
+                        <span className="outcome-stat-label">Cost Difference</span>
                         <span className={`outcome-stat-value ${costDiff <= 0 ? 'text-green' : 'text-rose'}`}>
                           {costDiff <= 0 ? <TrendingDown size={14} /> : <TrendingUp size={14} />}
                           {costDiff < 0
@@ -417,10 +630,10 @@ export default function DecisionHistory({
                         </span>
                         <span className={`outcome-stat-sub ${costDiff <= 0 ? 'text-green' : 'text-rose'}`}>
                           {costDiff < 0
-                            ? `${costPct}% Under Budget`
+                            ? `${costPct}% Under Budget (Savings)`
                             : costDiff === 0
                             ? 'On Exact Budget'
-                            : `${costPct}% Over Budget`}
+                            : `${costPct}% Over Budget (Overrun)`}
                         </span>
                       </div>
 

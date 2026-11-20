@@ -257,7 +257,7 @@ export default function App() {
         </div>
 
         {/* KPI Summary Cards */}
-        <KPICards shipments={shipments} decisions={decisions} loading={loading} />
+        <KPICards shipments={shipments} decisions={decisions} outcomes={outcomes} loading={loading} />
 
         {/* Dynamic Views based on activeTab */}
         {activeTab === 'dashboard' && (

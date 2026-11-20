@@ -12,7 +12,7 @@ import {
   Activity
 } from 'lucide-react';
 
-export default function KPICards({ shipments = [], decisions = [], loading = false }) {
+export default function KPICards({ shipments = [], decisions = [], outcomes = [], loading = false }) {
   const [activeSegment, setActiveSegment] = useState(null);
 
   const isInitialLoading = loading && shipments.length === 0;
@@ -61,6 +61,7 @@ export default function KPICards({ shipments = [], decisions = [], loading = fal
     const lowExposurePct = totalExposure ? Math.max(0, 100 - riskExposurePct - mediumExposurePct) : 0;
 
     const decisionsCount = decisions.length;
+    const outcomesCount = outcomes.length;
     const prescriptionCoveragePct = highRiskCount
       ? Math.min(100, Math.round((decisionsCount / highRiskCount) * 100))
       : 100;
@@ -102,9 +103,10 @@ export default function KPICards({ shipments = [], decisions = [], loading = fal
       lowStroke,
       highOffset,
       mediumOffset,
-      lowOffset
+      lowOffset,
+      outcomesCount
     };
-  }, [shipments, decisions]);
+  }, [shipments, decisions, outcomes]);
 
   const {
     totalShipments,
@@ -122,6 +124,7 @@ export default function KPICards({ shipments = [], decisions = [], loading = fal
     mediumExposurePct,
     lowExposurePct,
     decisionsCount,
+    outcomesCount,
     prescriptionCoveragePct,
     radius,
     circumference,
@@ -238,7 +241,11 @@ export default function KPICards({ shipments = [], decisions = [], loading = fal
               <ShieldCheck size={12} />
               <span>{prescriptionCoveragePct}% high-risk mitigated</span>
             </div>
-            <span className="kpi-subtext">Decisions committed & audit-tracked</span>
+            <span className="kpi-subtext">
+              {outcomesCount > 0
+                ? `${decisionsCount} committed • ${outcomesCount} verified outcomes`
+                : 'Decisions committed & audit-tracked'}
+            </span>
           </div>
         </div>
       </div>

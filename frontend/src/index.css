@@ -4302,6 +4302,22 @@ h1, h2, h3, h4, h5, h6 {
   margin-bottom: 0;
 }
 
+.decisions-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+.decisions-filter-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 .decisions-list {
   display: flex;
   flex-direction: column;
