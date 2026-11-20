@@ -5,12 +5,18 @@ It only reads data/clean/shipments_clean.csv and does not change any data.
 
 Steps included so far:
   1. Baselines: 'always predict late' and 'shipping mode only'
+  2. Logistic regression, with all features and without shipping mode
 """
 
 from sklearn.dummy import DummyClassifier
-from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
+from sklearn.pipeline import Pipeline
 
-from features import load_model_table, split_data, split_inputs
+from features import build_preprocessor, load_model_table, split_data, split_inputs
+
+# scheduled_days is fixed by the shipping mode, so both are left out together
+SHIPPING_FEATURES = ("shipping_mode", "scheduled_days")
 
 
 def evaluate(y_true, y_pred):
@@ -36,6 +42,19 @@ def shipping_mode_rule(X_train, y_train, X_test):
     return X_test["shipping_mode"].map(rule).fillna(default).astype(int)
 
 
+def train_logistic(X_train, y_train, leave_out=()):
+    """Model 1: logistic regression. It gives every feature a weight and adds them up.
+
+    The pipeline prepares the inputs (see features.py) and then fits the model,
+    so the same steps are applied to new orders later.
+    """
+    model = Pipeline([
+        ("prepare", build_preprocessor(leave_out)),
+        ("model", LogisticRegression(max_iter=1000)),
+    ])
+    return model.fit(X_train, y_train)
+
+
 def show_rule(X_train, y_train):
     """Print the shipping mode rule so it can be read and checked."""
     rates = y_train.groupby(X_train["shipping_mode"]).mean().sort_values(ascending=False)
@@ -46,9 +65,9 @@ def show_rule(X_train, y_train):
 
 def show_results(results):
     """Print one row per model."""
-    print(f"{'model':<28} {'accuracy':>9} {'precision':>10} {'recall':>8} {'F1':>7}")
+    print(f"{'model':<34} {'accuracy':>9} {'precision':>10} {'recall':>8} {'F1':>7}")
     for name, scores in results.items():
-        print(f"{name:<28} {scores['accuracy']:>9.3f} {scores['precision']:>10.3f} "
+        print(f"{name:<34} {scores['accuracy']:>9.3f} {scores['precision']:>10.3f} "
               f"{scores['recall']:>8.3f} {scores['f1']:>7.3f}")
 
 
@@ -59,15 +78,27 @@ def main():
     print(f"Test set: {len(X_test):,} orders ({y_test.mean():.1%} late). 'Late' is the class to find.\n")
     show_rule(X_train, y_train)
 
+    logistic = train_logistic(X_train, y_train)
+    without_shipping = train_logistic(X_train, y_train, leave_out=SHIPPING_FEATURES)
     results = {
         "Always predict late": evaluate(y_test, always_late(X_train, y_train, X_test)),
         "Shipping mode only (rule)": evaluate(y_test, shipping_mode_rule(X_train, y_train, X_test)),
+        "Logistic regression (all)": evaluate(y_test, logistic.predict(X_test)),
+        "Logistic regression (no ship mode)": evaluate(y_test, without_shipping.predict(X_test)),
     }
     print()
     show_results(results)
     print("\nprecision: when the model says late, how often it is right")
     print("recall:    of all late orders, how many the model finds")
     print("F1:        one number mixing precision and recall")
+
+    print("\nLogistic regression (all): accuracy "
+          f"{accuracy_score(y_train, logistic.predict(X_train)):.3f} on the training set, "
+          f"{results['Logistic regression (all)']['accuracy']:.3f} on the test set")
+
+    print("\nHow well the models tell late from not late (AUC: 0.5 = coin flip, 1.0 = perfect):")
+    for name, model in [("all features", logistic), ("without shipping mode", without_shipping)]:
+        print(f"  {name:<24} {roc_auc_score(y_test, model.predict_proba(X_test)[:, 1]):.3f}")
 
 
 if __name__ == "__main__":

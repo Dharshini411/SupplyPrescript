@@ -98,16 +98,19 @@ def split_data(X, y):
     return train_test_split(X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE, stratify=y)
 
 
-def build_preprocessor():
+def build_preprocessor(leave_out=()):
     """Turns the inputs into numbers a model can use (not fitted yet).
 
     - categories (shipping mode, market, ...) become one 0/1 column per value
     - numbers are scaled to a similar size
     Fit it on the training set only, then apply it to the test set.
+    leave_out: names of features to ignore, used to check how much a feature matters.
     """
+    categorical = [col for col in CATEGORICAL if col not in leave_out]
+    numeric = [col for col in NUMERIC + list(ENGINEERED) if col not in leave_out]
     return ColumnTransformer([
-        ("categories", OneHotEncoder(handle_unknown="ignore", sparse_output=False), CATEGORICAL),
-        ("numbers", StandardScaler(), NUMERIC + list(ENGINEERED)),
+        ("categories", OneHotEncoder(handle_unknown="ignore", sparse_output=False), categorical),
+        ("numbers", StandardScaler(), numeric),
     ])
 
 
