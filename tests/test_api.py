@@ -337,6 +337,46 @@ class TestSupplyPrescriptAPI(unittest.TestCase):
             response.json()["detail"],
             "No outcome recorded for this decision"
         )
+    def test_evaluation_when_estimated_delivery_is_unavailable(self):
+        db = TestingSessionLocal()
+
+        decision = Decision(
+            shipment_id=101,
+            selected_option="air_freight",
+            estimated_cost=12500,
+            estimated_delivery_days=None,
+            recorded_at="2026-11-20"
+        )
+
+        db.add(decision)
+        db.commit()
+        db.refresh(decision)
+
+        outcome = Outcome(
+            decision_id=decision.decision_id,
+            actual_cost=13000,
+            actual_delivery_days=11,
+            notes="Test outcome"
+        )
+
+        db.add(outcome)
+        db.commit()
+
+        decision_id = decision.decision_id
+        db.close()
+
+        response = client.get(
+            f"/decisions/{decision_id}/evaluation"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(
+            response.json()["delivery_difference_days"]
+        )
+        self.assertEqual(
+            response.json()["delivery_status"],
+            "Unavailable"
+        )
 
 if __name__ == "__main__":
     unittest.main()
