@@ -300,5 +300,43 @@ class TestSupplyPrescriptAPI(unittest.TestCase):
         )
 
 
+    def test_evaluation_for_missing_decision(self):
+        response = client.get(
+            "/decisions/9999/evaluation"
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(
+            response.json()["detail"],
+            "Decision not found"
+        )
+
+    def test_evaluation_without_outcome(self):
+        decision_response = client.post(
+            "/decisions",
+            json={
+                "shipment_id": 101,
+                "selected_option": "air_freight",
+                "estimated_cost": 12500,
+                "estimated_delivery_days": 9
+            }
+        )
+
+        self.assertEqual(decision_response.status_code, 200)
+
+        decision_id = (
+            decision_response.json()["decision"]["decision_id"]
+        )
+
+        response = client.get(
+            f"/decisions/{decision_id}/evaluation"
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(
+            response.json()["detail"],
+            "No outcome recorded for this decision"
+        )
+
 if __name__ == "__main__":
     unittest.main()
