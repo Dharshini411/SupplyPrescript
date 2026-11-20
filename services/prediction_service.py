@@ -1,10 +1,18 @@
+
 def predict_delay(expected_days: int, elapsed_days: int):
     """
     Temporary rule-based delay prediction service.
     """
 
-    if expected_days <= 0 or elapsed_days < 0:
-        raise ValueError("Enter valid delivery days")
+    if (
+        isinstance(expected_days, bool)
+        or isinstance(elapsed_days, bool)
+        or not isinstance(expected_days, int)
+        or not isinstance(elapsed_days, int)
+        or expected_days <= 0
+        or elapsed_days < 0
+    ):
+        raise ValueError("Enter valid whole delivery days")
 
     if elapsed_days >= expected_days:
         risk = "High"

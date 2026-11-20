@@ -43,7 +43,13 @@ class TestPredictionService(unittest.TestCase):
         result = predict_delay(14, 14)
 
         self.assertEqual(result["delay_risk"], "High")
+    def test_decimal_expected_days_raises_error(self):
+        with self.assertRaises(ValueError):
+            predict_delay(14.5, 5)
 
+    def test_decimal_elapsed_days_raises_error(self):
+        with self.assertRaises(ValueError):
+            predict_delay(14, 5.5)
 
 if __name__ == "__main__":
     unittest.main()
