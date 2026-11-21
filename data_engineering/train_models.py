@@ -6,9 +6,11 @@ It only reads data/clean/shipments_clean.csv and does not change any data.
 Steps included so far:
   1. Baselines: 'always predict late' and 'shipping mode only'
   2. Logistic regression, with all features and without shipping mode
+  3. Random forest and gradient boosting
 """
 
 from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
 from sklearn.pipeline import Pipeline
@@ -17,6 +19,7 @@ from features import build_preprocessor, load_model_table, split_data, split_inp
 
 # scheduled_days is fixed by the shipping mode, so both are left out together
 SHIPPING_FEATURES = ("shipping_mode", "scheduled_days")
+RANDOM_STATE = 42  # same results on every run
 
 
 def evaluate(y_true, y_pred):
@@ -42,17 +45,38 @@ def shipping_mode_rule(X_train, y_train, X_test):
     return X_test["shipping_mode"].map(rule).fillna(default).astype(int)
 
 
-def train_logistic(X_train, y_train, leave_out=()):
-    """Model 1: logistic regression. It gives every feature a weight and adds them up.
+def make_pipeline(model, leave_out=()):
+    """Prepare the inputs (see features.py) and then fit the model.
 
-    The pipeline prepares the inputs (see features.py) and then fits the model,
-    so the same steps are applied to new orders later.
+    The same steps are applied to new orders later.
     """
-    model = Pipeline([
+    return Pipeline([
         ("prepare", build_preprocessor(leave_out)),
-        ("model", LogisticRegression(max_iter=1000)),
+        ("model", model),
     ])
-    return model.fit(X_train, y_train)
+
+
+def train_logistic(X_train, y_train, leave_out=()):
+    """Model 1: logistic regression. It gives every feature a weight and adds them up."""
+    return make_pipeline(LogisticRegression(max_iter=1000), leave_out).fit(X_train, y_train)
+
+
+def train_random_forest(X_train, y_train):
+    """Model 2: random forest. Many decision trees vote on the answer.
+
+    min_samples_leaf=20 stops the trees from memorising single orders.
+    """
+    forest = RandomForestClassifier(
+        n_estimators=200, min_samples_leaf=20, n_jobs=-1, random_state=RANDOM_STATE)
+    return make_pipeline(forest).fit(X_train, y_train)
+
+
+def train_gradient_boosting(X_train, y_train):
+    """Model 3: gradient boosting. Small trees are added one by one, each fixing the
+    mistakes of the ones before it."""
+    boosting = HistGradientBoostingClassifier(
+        max_iter=200, learning_rate=0.05, max_depth=3, random_state=RANDOM_STATE)
+    return make_pipeline(boosting).fit(X_train, y_train)
 
 
 def show_rule(X_train, y_train):
@@ -80,11 +104,16 @@ def main():
 
     logistic = train_logistic(X_train, y_train)
     without_shipping = train_logistic(X_train, y_train, leave_out=SHIPPING_FEATURES)
+    forest = train_random_forest(X_train, y_train)
+    boosting = train_gradient_boosting(X_train, y_train)
+
     results = {
         "Always predict late": evaluate(y_test, always_late(X_train, y_train, X_test)),
         "Shipping mode only (rule)": evaluate(y_test, shipping_mode_rule(X_train, y_train, X_test)),
         "Logistic regression (all)": evaluate(y_test, logistic.predict(X_test)),
         "Logistic regression (no ship mode)": evaluate(y_test, without_shipping.predict(X_test)),
+        "Random forest": evaluate(y_test, forest.predict(X_test)),
+        "Gradient boosting": evaluate(y_test, boosting.predict(X_test)),
     }
     print()
     show_results(results)
@@ -92,13 +121,19 @@ def main():
     print("recall:    of all late orders, how many the model finds")
     print("F1:        one number mixing precision and recall")
 
-    print("\nLogistic regression (all): accuracy "
-          f"{accuracy_score(y_train, logistic.predict(X_train)):.3f} on the training set, "
-          f"{results['Logistic regression (all)']['accuracy']:.3f} on the test set")
+    print("\nTraining vs test accuracy (a big gap would mean the model memorised the training set):")
+    for name, model in [("Logistic regression (all)", logistic),
+                        ("Random forest", forest),
+                        ("Gradient boosting", boosting)]:
+        print(f"  {name:<28} {accuracy_score(y_train, model.predict(X_train)):.3f} train, "
+              f"{accuracy_score(y_test, model.predict(X_test)):.3f} test")
 
     print("\nHow well the models tell late from not late (AUC: 0.5 = coin flip, 1.0 = perfect):")
-    for name, model in [("all features", logistic), ("without shipping mode", without_shipping)]:
-        print(f"  {name:<24} {roc_auc_score(y_test, model.predict_proba(X_test)[:, 1]):.3f}")
+    for name, model in [("logistic (all features)", logistic),
+                        ("logistic (no shipping mode)", without_shipping),
+                        ("random forest", forest),
+                        ("gradient boosting", boosting)]:
+        print(f"  {name:<28} {roc_auc_score(y_test, model.predict_proba(X_test)[:, 1]):.3f}")
 
 
 if __name__ == "__main__":
