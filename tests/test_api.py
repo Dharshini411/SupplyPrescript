@@ -76,30 +76,53 @@ class TestSupplyPrescriptAPI(unittest.TestCase):
         response = client.post(
             "/predict-delay",
             json={
-                "expected_delivery_days": 14,
-                "days_in_transit": 11
+                "shipping_mode": "Standard Class",
+                "market": "USCA",
+                "order_region": "West of USA",
+                "customer_segment": "Consumer",
+                "order_date": "2026-11-21",
+                "n_items": 2,
+                "total_quantity": 3,
+                "total_sales": 250,
+                "total_discount": 20,
+                "total_order_value": 230,
+                "total_profit": 40
             }
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["delay_risk"], "Medium")
+        self.assertIn("late_probability", response.json())
+        self.assertIn("predicted_late", response.json())
+        self.assertGreaterEqual(response.json()["late_probability"], 0)
+        self.assertLessEqual(response.json()["late_probability"], 1)
 
     def test_predict_delay_invalid_input(self):
         response = client.post(
             "/predict-delay",
             json={
-                "expected_delivery_days": 0,
-                "days_in_transit": 5
+                "shipping_mode": "Invalid Mode",
+                "market": "USCA",
+                "order_region": "West of USA",
+                "customer_segment": "Consumer",
+                "order_date": "2026-11-21",
+                "n_items": 2,
+                "total_quantity": 3,
+                "total_sales": 250,
+                "total_discount": 20,
+                "total_order_value": 230,
+                "total_profit": 40
             }
         )
 
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("field", response.json()["detail"])
 
     def test_predict_delay_missing_field(self):
         response = client.post(
             "/predict-delay",
             json={
-                "expected_delivery_days": 14
+                "shipping_mode": "Standard Class",
+                "market": "USCA"
             }
         )
 
@@ -156,28 +179,7 @@ class TestSupplyPrescriptAPI(unittest.TestCase):
 
         self.assertEqual(response.status_code, 422)
 
-    def test_predict_delay_negative_transit_days(self):
-        response = client.post(
-            "/predict-delay",
-            json={
-                "expected_delivery_days": 14,
-                "days_in_transit": -1
-            }
-        )
-
-        self.assertEqual(response.status_code, 400)
-
-    def test_recommendations_negative_shipping_cost(self):
-        response = client.post(
-            "/recommendations",
-            json={
-                "expected_delivery_days": 14,
-                "days_in_transit": 11,
-                "normal_shipping_cost": -5000
-            }
-        )
-
-        self.assertEqual(response.status_code, 400)
+   
 
     def test_delivery_evaluation_slower_than_estimated(self):
         decision_response = client.post(

@@ -1,6 +1,13 @@
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "data_engineering"))
+
+from predict import predict_order, InvalidInputError
 from services.prediction_service import predict_delay as get_delay_prediction
 from services.optimization_service import generate_recommendations
+
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime, timezone
 from typing import Literal
@@ -22,6 +29,7 @@ app = FastAPI(
     description="Backend for supply-chain decision support",
     version="1.1.0"
 )
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -75,28 +83,24 @@ def get_shipments():
     }
 
 
-class ShipmentPredictionRequest(BaseModel):
-    expected_delivery_days: int
-    days_in_transit: int
 class RecommendationRequest(BaseModel):
     expected_delivery_days: int
     days_in_transit: int
     normal_shipping_cost: float
 
 
-# Delay prediction now comes from the separate service.
+# ML-based delay prediction endpoint.
 @app.post("/predict-delay")
-def predict_delay(shipment: ShipmentPredictionRequest):
+def predict_delay(order: dict):
     try:
-        return get_delay_prediction(
-            shipment.expected_delivery_days,
-            shipment.days_in_transit
-        )
-
-    except ValueError as error:
+        return predict_order(order)
+    except InvalidInputError as error:
         raise HTTPException(
-            status_code=400,
-            detail=str(error)
+            status_code=422,
+            detail={
+                "field": error.field,
+                "message": str(error)
+            }
         )
 
 
@@ -109,27 +113,28 @@ class DecisionRequest(BaseModel):
     ]
     estimated_cost: float
     estimated_delivery_days: int
-    
 
+
+# Existing recommendation endpoint.
+# It continues using the rule-based prediction service for now.
 @app.post("/recommendations")
 def get_recommendations(request: RecommendationRequest):
-
     try:
-        # Step 1: Predict shipment delay
+        # Step 1: Predict shipment delay.
         prediction = get_delay_prediction(
             request.expected_delivery_days,
             request.days_in_transit
         )
 
-        # Step 2: Generate optimization recommendations
+        # Step 2: Generate optimization recommendations.
         optimization = generate_recommendations(
-    prediction["delay_risk"],
-    request.normal_shipping_cost,
-    request.expected_delivery_days,
-    request.days_in_transit
-)
+            prediction["delay_risk"],
+            request.normal_shipping_cost,
+            request.expected_delivery_days,
+            request.days_in_transit
+        )
 
-        # Step 3: Return combined results
+        # Step 3: Return combined results.
         return {
             "prediction": prediction,
             "optimization": optimization
@@ -191,6 +196,7 @@ def save_decision(
             "recorded_at": record.recorded_at
         }
     }
+
 
 @app.get("/decisions")
 def get_decisions(db: Session = Depends(get_db)):
@@ -322,7 +328,7 @@ def evaluate_decision(
             detail="No outcome recorded for this decision"
         )
 
-    # Cost evaluation
+    # Cost evaluation.
     cost_difference = outcome.actual_cost - decision.estimated_cost
 
     percentage_difference = (
@@ -331,7 +337,7 @@ def evaluate_decision(
         else None
     )
 
-    # Delivery evaluation
+    # Delivery evaluation.
     delivery_difference = None
     delivery_status = "Unavailable"
 
