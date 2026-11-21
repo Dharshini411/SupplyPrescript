@@ -1,0 +1,7 @@
+model,accuracy,precision,recall,f1
+Always predict late,0.573,0.573,1.0,0.729
+Shipping mode only (rule),0.694,0.888,0.534,0.667
+Logistic regression (all),0.693,0.879,0.539,0.668
+Logistic regression (no ship mode),0.573,0.573,1.0,0.729
+Random forest,0.693,0.86,0.554,0.674
+Gradient boosting,0.695,0.878,0.542,0.67

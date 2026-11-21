@@ -1,0 +1,31 @@
+{
+  "model": "Logistic regression (all features)",
+  "python_version": "3.12.5",
+  "scikit_learn_version": "1.9.0",
+  "training_orders": 50317,
+  "test_orders": 12580,
+  "test_scores": {
+    "accuracy": 0.693,
+    "precision": 0.879,
+    "recall": 0.539,
+    "f1": 0.668
+  },
+  "input_columns": [
+    "shipping_mode",
+    "market",
+    "order_region",
+    "customer_segment",
+    "scheduled_days",
+    "n_items",
+    "total_quantity",
+    "total_sales",
+    "total_discount",
+    "total_order_value",
+    "total_profit",
+    "order_month",
+    "order_weekday",
+    "discount_rate",
+    "price_per_unit",
+    "profit_margin"
+  ]
+}
