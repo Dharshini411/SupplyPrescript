@@ -8,6 +8,12 @@ Steps included so far:
   2. Logistic regression, with all features and without shipping mode
   3. Random forest and gradient boosting
 """
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")  # draw to a file, no window
+import matplotlib.pyplot as plt
+import pandas as pd
 
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
@@ -94,6 +100,29 @@ def show_results(results):
         print(f"{name:<34} {scores['accuracy']:>9.3f} {scores['precision']:>10.3f} "
               f"{scores['recall']:>8.3f} {scores['f1']:>7.3f}")
 
+DOCS_DIR = Path("docs")
+
+
+def save_comparison(results):
+    """Save the comparison as a table (CSV) and a chart (PNG) for the report."""
+    table = pd.DataFrame(results).T.round(3)
+    table.index.name = "model"
+    DOCS_DIR.mkdir(exist_ok=True)
+    (DOCS_DIR / "figures").mkdir(exist_ok=True)
+    table_path = DOCS_DIR / "model_comparison.csv"
+    chart_path = DOCS_DIR / "figures" / "model_comparison.png"
+    table.to_csv(table_path, lineterminator="\n")
+
+    ax = table.plot(kind="bar", figsize=(11, 5.5), width=0.8)
+    ax.set_ylim(0, 1.05)
+    ax.set_ylabel("score (higher is better)")
+    ax.set_title("Model comparison on the test set (late = 1)")
+    ax.legend(loc="lower right", ncol=4)
+    ax.tick_params(axis="x", labelrotation=25)
+    plt.tight_layout()
+    plt.savefig(chart_path, dpi=150)
+    plt.close()
+    return table_path, chart_path
 
 def main():
     X, y = split_inputs(load_model_table())
@@ -117,6 +146,10 @@ def main():
     }
     print()
     show_results(results)
+
+    table_path, chart_path = save_comparison(results)
+    print(f"\nSaved {table_path.as_posix()} and {chart_path.as_posix()}")
+
     print("\nprecision: when the model says late, how often it is right")
     print("recall:    of all late orders, how many the model finds")
     print("F1:        one number mixing precision and recall")
