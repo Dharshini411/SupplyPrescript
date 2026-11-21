@@ -1,0 +1,11 @@
+# Raw DataCo file is ~96 MB (GitHub warns above 50 MB, rejects above 100 MB) - keep it local
+data/raw/
+
+# Large generated file, can be recreated by running clean_shipments.py
+data/clean/shipments_clean.csv
+
+# Secrets and Python cache
+.env
+__pycache__/
+*.pyc
+.venv/
