@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, ShieldCheck, Cpu, Sliders, History, Radio, RefreshCw } from 'lucide-react';
+import { Activity, ShieldCheck, Cpu, Sliders, History, Award, Radio, RefreshCw } from 'lucide-react';
 
 export default function Navbar({ activeTab, setActiveTab, backendStatus, onOpenSimulator }) {
   const isOnline = Boolean(backendStatus?.isOnline);
@@ -50,6 +50,15 @@ export default function Navbar({ activeTab, setActiveTab, backendStatus, onOpenS
           >
             <History size={16} />
             <span>Decision Log</span>
+          </button>
+
+          <button
+            id="nav-tab-evaluation"
+            className={`nav-tab-btn ${activeTab === 'evaluation' ? 'active' : ''}`}
+            onClick={() => setActiveTab('evaluation')}
+          >
+            <Award size={16} />
+            <span>Outcome Evaluation</span>
           </button>
         </nav>
 

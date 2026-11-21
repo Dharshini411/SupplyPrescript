@@ -438,3 +438,197 @@ def get_outcomes(db: Session = Depends(get_db)):
         ]
     }
 
+
+OPTION_DISPLAY_NAMES = {
+    "air_freight": "Expedited Air Freight",
+    "secondary_supplier": "Secondary Regional Supplier",
+    "delay_launch": "Adjust Milestone / Client SLA"
+}
+
+
+@app.get("/outcomes/evaluation")
+@app.get("/evaluation")
+def get_outcome_evaluation(db: Session = Depends(get_db)):
+    """
+    Day 1 Outcome Evaluation Endpoint.
+    Computes closed-loop analytics comparing authorized decisions with actual verified outcomes.
+    Evaluates cost variance, schedule variance, strategy effectiveness, and target attainment.
+    """
+    try:
+        decisions = db.query(Decision).order_by(Decision.decision_id.desc()).all()
+        outcomes = db.query(Outcome).order_by(Outcome.outcome_id.desc()).all()
+        shipments = {s.shipment_id: s for s in db.query(Shipment).all()}
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve outcome evaluation data from database"
+        )
+
+    outcomes_by_decision = {o.decision_id: o for o in outcomes}
+
+    total_decisions = len(decisions)
+    total_outcomes = len(outcomes)
+    pending_count = max(0, total_decisions - total_outcomes)
+    evaluation_rate_pct = round((total_outcomes / total_decisions * 100), 1) if total_decisions > 0 else 0.0
+
+    total_authorized_cost = sum(float(d.estimated_cost or 0) for d in decisions)
+    total_verified_budget = sum(
+        float(d.estimated_cost or 0)
+        for d in decisions
+        if d.decision_id in outcomes_by_decision
+    )
+    total_actual_cost = sum(float(o.actual_cost or 0) for o in outcomes)
+    net_cost_savings = round(total_verified_budget - total_actual_cost, 2)
+    savings_variance_pct = (
+        round((abs(net_cost_savings) / total_verified_budget * 100), 1)
+        if total_verified_budget > 0
+        else 0.0
+    )
+
+    on_time_count = 0
+    total_days_saved = 0
+    total_days_delayed = 0
+    successful_decisions_count = 0
+
+    strategy_stats = {
+        opt_key: {
+            "key": opt_key,
+            "name": opt_name,
+            "decisions_count": 0,
+            "evaluated_count": 0,
+            "total_authorized_cost": 0.0,
+            "total_actual_cost": 0.0,
+            "net_savings": 0.0,
+            "on_time_count": 0,
+            "success_rate_pct": 0.0
+        }
+        for opt_key, opt_name in OPTION_DISPLAY_NAMES.items()
+    }
+
+    evaluations_list = []
+
+    for dec in decisions:
+        shipment = shipments.get(dec.shipment_id)
+        outcome = outcomes_by_decision.get(dec.decision_id)
+
+        opt_key = dec.selected_option
+        if opt_key in strategy_stats:
+            strategy_stats[opt_key]["decisions_count"] += 1
+            strategy_stats[opt_key]["total_authorized_cost"] += float(dec.estimated_cost or 0)
+
+        est_cost = float(dec.estimated_cost or 0)
+        scheduled_days = int(shipment.expected_delivery_days) if shipment else 14
+
+        has_outcome = outcome is not None
+        act_cost = float(outcome.actual_cost) if has_outcome else None
+        act_days = int(outcome.actual_delivery_days) if has_outcome else None
+        cost_diff = round(act_cost - est_cost, 2) if has_outcome else None
+        cost_diff_pct = (
+            round((abs(cost_diff) / est_cost * 100), 1)
+            if has_outcome and est_cost > 0
+            else 0.0
+        )
+        time_diff = (act_days - scheduled_days) if has_outcome else None
+
+        cost_target_met = has_outcome and (act_cost <= est_cost)
+        time_target_met = has_outcome and (act_days <= scheduled_days)
+
+        if has_outcome:
+            if opt_key in strategy_stats:
+                strategy_stats[opt_key]["evaluated_count"] += 1
+                strategy_stats[opt_key]["total_actual_cost"] += act_cost
+                if time_target_met:
+                    strategy_stats[opt_key]["on_time_count"] += 1
+
+            if time_target_met:
+                on_time_count += 1
+                total_days_saved += max(0, scheduled_days - act_days)
+            else:
+                total_days_delayed += max(0, act_days - scheduled_days)
+
+            if cost_target_met or time_target_met:
+                successful_decisions_count += 1
+
+        # Determine verdict string
+        if not has_outcome:
+            verdict = "Pending Evaluation"
+        elif cost_target_met and time_target_met:
+            verdict = "Optimal - Under Budget & On Time"
+        elif cost_target_met and not time_target_met:
+            verdict = "Cost Savings Achieved (Schedule Delay)"
+        elif not cost_target_met and time_target_met:
+            verdict = "On Time Delivery (Cost Overrun)"
+        else:
+            verdict = "Cost Overrun & Delayed"
+
+        evaluations_list.append({
+            "decision_id": dec.decision_id,
+            "shipment_id": dec.shipment_id,
+            "order_id": shipment.order_id if shipment else f"ORD-{dec.shipment_id}",
+            "product": shipment.product if shipment else f"Shipment #{dec.shipment_id}",
+            "category": shipment.category if shipment else "General Cargo",
+            "origin": shipment.origin if shipment else "Origin Unknown",
+            "destination": shipment.destination if shipment else "Destination Unknown",
+            "selected_option": dec.selected_option,
+            "option_name": OPTION_DISPLAY_NAMES.get(dec.selected_option, dec.selected_option),
+            "estimated_cost": est_cost,
+            "recorded_at": dec.recorded_at,
+            "has_outcome": has_outcome,
+            "outcome_id": outcome.outcome_id if has_outcome else None,
+            "actual_cost": act_cost,
+            "cost_variance": cost_diff,
+            "cost_variance_pct": cost_diff_pct,
+            "is_under_budget": (cost_diff <= 0) if has_outcome else None,
+            "scheduled_delivery_days": scheduled_days,
+            "actual_delivery_days": act_days,
+            "schedule_variance_days": time_diff,
+            "is_on_time": (time_diff <= 0) if has_outcome else None,
+            "cost_target_met": cost_target_met,
+            "time_target_met": time_target_met,
+            "evaluation_verdict": verdict,
+            "notes": outcome.notes if has_outcome else ""
+        })
+
+    # Finalize strategy performance metrics
+    for opt_key, stats in strategy_stats.items():
+        stats["net_savings"] = round(stats["total_authorized_cost"] - stats["total_actual_cost"], 2)
+        evaluated = stats["evaluated_count"]
+        stats["success_rate_pct"] = (
+            round((stats["on_time_count"] / evaluated * 100), 1)
+            if evaluated > 0
+            else 0.0
+        )
+
+    on_time_rate_pct = (
+        round((on_time_count / total_outcomes * 100), 1)
+        if total_outcomes > 0
+        else 0.0
+    )
+    overall_success_rate_pct = (
+        round((successful_decisions_count / total_outcomes * 100), 1)
+        if total_outcomes > 0
+        else 0.0
+    )
+
+    return {
+        "status": "success",
+        "total_decisions": total_decisions,
+        "total_evaluated_outcomes": total_outcomes,
+        "pending_evaluations": pending_count,
+        "evaluation_rate_pct": evaluation_rate_pct,
+        "total_authorized_cost": round(total_authorized_cost, 2),
+        "total_verified_budget": round(total_verified_budget, 2),
+        "total_actual_cost": round(total_actual_cost, 2),
+        "net_cost_savings": net_cost_savings,
+        "savings_variance_pct": savings_variance_pct,
+        "is_positive_savings": net_cost_savings >= 0,
+        "on_time_count": on_time_count,
+        "on_time_rate_pct": on_time_rate_pct,
+        "successful_decisions_count": successful_decisions_count,
+        "overall_success_rate_pct": overall_success_rate_pct,
+        "total_days_saved": total_days_saved,
+        "total_days_delayed": total_days_delayed,
+        "strategy_performance": list(strategy_stats.values()),
+        "evaluations": evaluations_list
+    }
+

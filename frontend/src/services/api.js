@@ -1038,5 +1038,49 @@ export const apiService = {
       total: local.length,
       error: 'Backend is offline. Showing locally cached outcomes.'
     };
+  },
+
+  // Get aggregated outcome evaluation metrics via GET /outcomes/evaluation
+  async getEvaluationSummary() {
+    try {
+      const res = await apiFetch('/outcomes/evaluation', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        timeoutMs: 4000
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = await res.json();
+        return {
+          success: true,
+          source: 'backend',
+          data,
+          error: null
+        };
+      } else if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        return {
+          success: false,
+          source: 'backend_error',
+          data: null,
+          error: errJson.detail || `Failed to fetch evaluation summary (${res.status})`
+        };
+      }
+    } catch (err) {
+      // Backend offline or unreachable
+      return {
+        success: false,
+        source: 'offline',
+        data: null,
+        error: err.message || 'Unable to reach the outcome evaluation API.'
+      };
+    }
+
+    return {
+      success: false,
+      source: 'unknown',
+      data: null,
+      error: 'Unexpected response from outcome evaluation API.'
+    };
   }
 };

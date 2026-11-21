@@ -15,6 +15,7 @@ from main import (
     app,
     get_decisions,
     get_outcomes,
+    get_outcome_evaluation,
     get_recommendations,
     get_shipments,
     health_check,
@@ -567,6 +568,103 @@ def test_post_recommendations_invalid_inputs():
             )
         )
     assert exc.value.status_code == 400
+
+
+def test_get_outcome_evaluation_empty_state(test_db):
+    eval_res = get_outcome_evaluation(db=test_db)
+    assert eval_res["status"] == "success"
+    assert eval_res["total_decisions"] == 0
+    assert eval_res["total_evaluated_outcomes"] == 0
+    assert eval_res["pending_evaluations"] == 0
+    assert eval_res["evaluation_rate_pct"] == 0.0
+    assert eval_res["total_authorized_cost"] == 0.0
+    assert eval_res["total_actual_cost"] == 0.0
+    assert eval_res["net_cost_savings"] == 0.0
+    assert eval_res["on_time_count"] == 0
+    assert len(eval_res["strategy_performance"]) == 3
+    assert eval_res["evaluations"] == []
+
+
+def test_get_outcome_evaluation_with_actual_backend_data(test_db):
+    shipments = get_shipments(db=test_db)["shipments"]
+    s1 = shipments[0]
+    s2 = shipments[1]
+
+    # Save 2 decisions
+    dec1 = save_decision(
+        DecisionRequest(
+            shipment_id=s1["shipment_id"],
+            selected_option="air_freight",
+            estimated_cost=2000.0,
+        ),
+        db=test_db,
+    )["decision"]
+
+    dec2 = save_decision(
+        DecisionRequest(
+            shipment_id=s2["shipment_id"],
+            selected_option="secondary_supplier",
+            estimated_cost=1200.0,
+        ),
+        db=test_db,
+    )["decision"]
+
+    # Record outcome only for dec1 (dec2 remains pending)
+    # Expected delivery days for s1:
+    expected_days = s1["expected_delivery_days"]
+    record_outcome(
+        OutcomeRequest(
+            decision_id=dec1["decision_id"],
+            actual_cost=1800.0,
+            actual_delivery_days=expected_days - 1,
+            notes="Delivered under budget and ahead of time",
+        ),
+        db=test_db,
+    )
+
+    eval_res = get_outcome_evaluation(db=test_db)
+    assert eval_res["status"] == "success"
+    assert eval_res["total_decisions"] == 2
+    assert eval_res["total_evaluated_outcomes"] == 1
+    assert eval_res["pending_evaluations"] == 1
+    assert eval_res["evaluation_rate_pct"] == 50.0
+
+    # Financial evaluation:
+    # dec1 estimated: 2000.0, actual: 1800.0 -> savings = 200.0
+    assert eval_res["total_authorized_cost"] == 3200.0
+    assert eval_res["total_verified_budget"] == 2000.0
+    assert eval_res["total_actual_cost"] == 1800.0
+    assert eval_res["net_cost_savings"] == 200.0
+    assert eval_res["is_positive_savings"] is True
+
+    # On-time evaluation:
+    assert eval_res["on_time_count"] == 1
+    assert eval_res["on_time_rate_pct"] == 100.0
+
+    # Strategy breakdown:
+    strat_map = {s["key"]: s for s in eval_res["strategy_performance"]}
+    assert strat_map["air_freight"]["decisions_count"] == 1
+    assert strat_map["air_freight"]["evaluated_count"] == 1
+    assert strat_map["air_freight"]["net_savings"] == 200.0
+    assert strat_map["secondary_supplier"]["decisions_count"] == 1
+    assert strat_map["secondary_supplier"]["evaluated_count"] == 0
+
+    # Detailed evaluation items:
+    assert len(eval_res["evaluations"]) == 2
+    # Verify first item (dec2, pending evaluation)
+    item_dec2 = next(item for item in eval_res["evaluations"] if item["decision_id"] == dec2["decision_id"])
+    assert item_dec2["has_outcome"] is False
+    assert item_dec2["evaluation_verdict"] == "Pending Evaluation"
+
+    # Verify second item (dec1, verified outcome)
+    item_dec1 = next(item for item in eval_res["evaluations"] if item["decision_id"] == dec1["decision_id"])
+    assert item_dec1["has_outcome"] is True
+    assert item_dec1["actual_cost"] == 1800.0
+    assert item_dec1["cost_variance"] == -200.0
+    assert item_dec1["is_under_budget"] is True
+    assert item_dec1["is_on_time"] is True
+    assert item_dec1["evaluation_verdict"] == "Optimal - Under Budget & On Time"
+
 
 
 
