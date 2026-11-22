@@ -13,20 +13,21 @@ try:
     from .database import Base, SessionLocal, engine, get_db
     from .ml_service import predict_shipment_delay
     from .models import Decision, Outcome, Shipment
-    from .seed import seed_shipments_if_empty
+    from .seed import seed_shipments_if_empty, seed_sample_decisions_if_empty
 except ImportError:
     from database import Base, SessionLocal, engine, get_db
     from ml_service import predict_shipment_delay
     from models import Decision, Outcome, Shipment
-    from seed import seed_shipments_if_empty
+    from seed import seed_shipments_if_empty, seed_sample_decisions_if_empty
 
 
 def init_db():
-    """Create database tables if missing and seed initial DataCo shipments."""
+    """Create database tables if missing and seed initial DataCo shipments and sample decisions."""
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
         seed_shipments_if_empty(db)
+        seed_sample_decisions_if_empty(db)
     except Exception:
         db.rollback()
         raise
@@ -631,4 +632,413 @@ def get_outcome_evaluation(db: Session = Depends(get_db)):
         "strategy_performance": list(strategy_stats.values()),
         "evaluations": evaluations_list
     }
+
+
+def compute_decision_roi_analytics(db: Session) -> dict:
+    """
+    Day 2 Decision ROI Analytics core engine.
+    Calculates cost comparisons, delivery performance, decision success rates,
+    and transparent ROI percentage using actual SQLite database records.
+    """
+    try:
+        decisions = db.query(Decision).order_by(Decision.decision_id.desc()).all()
+        outcomes = db.query(Outcome).order_by(Outcome.outcome_id.desc()).all()
+        shipments = {s.shipment_id: s for s in db.query(Shipment).all()}
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve analytics data from database"
+        )
+
+    outcomes_by_decision = {o.decision_id: o for o in outcomes}
+
+    total_decisions = len(decisions)
+    evaluated_decisions_count = 0
+    pending_evaluations_count = 0
+    successful_decisions_count = 0
+    unsuccessful_decisions_count = 0
+
+    total_expected_cost_evaluated = 0.0
+    total_actual_cost_evaluated = 0.0
+    total_verified_savings = 0.0
+    total_additional_costs = 0.0
+
+    on_time_count = 0
+    delayed_count = 0
+    total_delivery_diff_days = 0
+
+    monthly_stats = {}
+    action_stats = {
+        opt_key: {
+            "action_key": opt_key,
+            "action_name": opt_name,
+            "decisions_count": 0,
+            "evaluated_count": 0,
+            "successful_count": 0,
+            "unsuccessful_count": 0,
+            "pending_count": 0,
+            "success_rate": 0.0,
+            "total_expected_cost": 0.0,
+            "total_actual_cost": 0.0,
+            "cost_difference": 0.0,
+            "verified_savings": 0.0,
+            "net_benefit": 0.0,
+            "on_time_count": 0,
+            "delayed_count": 0
+        }
+        for opt_key, opt_name in OPTION_DISPLAY_NAMES.items()
+    }
+
+    shipping_mode_stats = {}
+    decisions_detail_list = []
+
+    for dec in decisions:
+        shipment = shipments.get(dec.shipment_id)
+        outcome = outcomes_by_decision.get(dec.decision_id)
+
+        has_outcome = outcome is not None
+        opt_key = dec.selected_option
+        opt_name = OPTION_DISPLAY_NAMES.get(opt_key, opt_key)
+
+        shipping_mode = shipment.shipping_mode if shipment and shipment.shipping_mode else "Standard Class"
+        if shipping_mode not in shipping_mode_stats:
+            shipping_mode_stats[shipping_mode] = {
+                "shipping_mode": shipping_mode,
+                "decisions_count": 0,
+                "evaluated_count": 0,
+                "successful_count": 0,
+                "unsuccessful_count": 0,
+                "pending_count": 0,
+                "success_rate": 0.0,
+                "total_expected_cost": 0.0,
+                "total_actual_cost": 0.0,
+                "cost_difference": 0.0,
+                "verified_savings": 0.0,
+                "net_benefit": 0.0,
+                "on_time_count": 0,
+                "delayed_count": 0
+            }
+
+        # Track decision counts in breakdowns
+        if opt_key in action_stats:
+            action_stats[opt_key]["decisions_count"] += 1
+            action_stats[opt_key]["total_expected_cost"] += float(dec.estimated_cost or 0)
+        shipping_mode_stats[shipping_mode]["decisions_count"] += 1
+        shipping_mode_stats[shipping_mode]["total_expected_cost"] += float(dec.estimated_cost or 0)
+
+        # Monthly tracking key
+        rec_month = dec.recorded_at[:7] if dec.recorded_at and len(dec.recorded_at) >= 7 else "Recent"
+        if rec_month not in monthly_stats:
+            monthly_stats[rec_month] = {
+                "month": rec_month,
+                "expected_cost": 0.0,
+                "actual_cost": 0.0,
+                "cost_difference": 0.0,
+                "verified_savings": 0.0,
+                "decisions_count": 0,
+                "evaluated_count": 0
+            }
+        monthly_stats[rec_month]["decisions_count"] += 1
+
+        expected_cost = float(dec.estimated_cost or 0)
+        expected_days = int(shipment.expected_delivery_days) if shipment else 14
+
+        actual_cost = float(outcome.actual_cost) if has_outcome else None
+        actual_days = int(outcome.actual_delivery_days) if has_outcome else None
+
+        # Formula: Cost Difference = Expected Cost - Actual Cost
+        # Positive difference means actual cost was lower than expected.
+        cost_diff = round(expected_cost - actual_cost, 2) if has_outcome else None
+
+        # Verified savings: report verified savings only when actual cost < expected cost
+        # Additional costs: when actual cost > expected cost
+        verified_savings = round(max(0.0, expected_cost - actual_cost), 2) if has_outcome and actual_cost < expected_cost else 0.0
+        additional_cost = round(max(0.0, actual_cost - expected_cost), 2) if has_outcome and actual_cost > expected_cost else 0.0
+
+        # Delivery Time Difference = Expected Days - Actual Days
+        # Positive = delivered early; 0 = on-time; Negative = delayed.
+        delivery_diff = (expected_days - actual_days) if has_outcome else None
+        is_on_time = (actual_days <= expected_days) if has_outcome else None
+        is_under_budget = (actual_cost <= expected_cost) if has_outcome else None
+
+        if has_outcome:
+            evaluated_decisions_count += 1
+            total_expected_cost_evaluated += expected_cost
+            total_actual_cost_evaluated += actual_cost
+            total_verified_savings += verified_savings
+            total_additional_costs += additional_cost
+
+            monthly_stats[rec_month]["evaluated_count"] += 1
+            monthly_stats[rec_month]["expected_cost"] += expected_cost
+            monthly_stats[rec_month]["actual_cost"] += actual_cost
+            monthly_stats[rec_month]["cost_difference"] += cost_diff
+            monthly_stats[rec_month]["verified_savings"] += verified_savings
+
+            if opt_key in action_stats:
+                action_stats[opt_key]["evaluated_count"] += 1
+                action_stats[opt_key]["total_actual_cost"] += actual_cost
+                action_stats[opt_key]["cost_difference"] += cost_diff
+                action_stats[opt_key]["verified_savings"] += verified_savings
+
+            shipping_mode_stats[shipping_mode]["evaluated_count"] += 1
+            shipping_mode_stats[shipping_mode]["total_actual_cost"] += actual_cost
+            shipping_mode_stats[shipping_mode]["cost_difference"] += cost_diff
+            shipping_mode_stats[shipping_mode]["verified_savings"] += verified_savings
+
+            if is_on_time:
+                on_time_count += 1
+                if opt_key in action_stats:
+                    action_stats[opt_key]["on_time_count"] += 1
+                shipping_mode_stats[shipping_mode]["on_time_count"] += 1
+            else:
+                delayed_count += 1
+                if opt_key in action_stats:
+                    action_stats[opt_key]["delayed_count"] += 1
+                shipping_mode_stats[shipping_mode]["delayed_count"] += 1
+
+            total_delivery_diff_days += delivery_diff
+
+            # Success Evaluation Criteria:
+            # Successful: on-time delivery OR delivered within/under budget
+            # Unsuccessful: cost overrun occurred AND delivered late
+            if is_on_time or is_under_budget:
+                decision_status = "Successful"
+                successful_decisions_count += 1
+                if opt_key in action_stats:
+                    action_stats[opt_key]["successful_count"] += 1
+                shipping_mode_stats[shipping_mode]["successful_count"] += 1
+            else:
+                decision_status = "Unsuccessful"
+                unsuccessful_decisions_count += 1
+                if opt_key in action_stats:
+                    action_stats[opt_key]["unsuccessful_count"] += 1
+                shipping_mode_stats[shipping_mode]["unsuccessful_count"] += 1
+        else:
+            pending_evaluations_count += 1
+            decision_status = "Pending"
+            if opt_key in action_stats:
+                action_stats[opt_key]["pending_count"] += 1
+            shipping_mode_stats[shipping_mode]["pending_count"] += 1
+
+        decisions_detail_list.append({
+            "decision_id": dec.decision_id,
+            "shipment_id": dec.shipment_id,
+            "order_id": shipment.order_id if shipment else f"ORD-{dec.shipment_id}",
+            "product": shipment.product if shipment else f"Shipment #{dec.shipment_id}",
+            "category": shipment.category if shipment else "General Cargo",
+            "shipping_mode": shipping_mode,
+            "customer_segment": shipment.customer_segment if shipment else "Standard",
+            "origin": shipment.origin if shipment else "Origin Unknown",
+            "destination": shipment.destination if shipment else "Destination Unknown",
+            "selected_action": dec.selected_option,
+            "action_name": opt_name,
+            "recorded_at": dec.recorded_at,
+            "recorded_month": rec_month,
+            "expected_cost": expected_cost,
+            "has_outcome": has_outcome,
+            "outcome_id": outcome.outcome_id if has_outcome else None,
+            "actual_cost": actual_cost,
+            "cost_difference": cost_diff,
+            "verified_savings": verified_savings,
+            "additional_cost": additional_cost,
+            "expected_delivery_days": expected_days,
+            "actual_delivery_days": actual_days,
+            "delivery_time_difference": delivery_diff,
+            "is_on_time": is_on_time,
+            "is_under_budget": is_under_budget,
+            "evaluation_status": decision_status,
+            "notes": outcome.notes if has_outcome else ""
+        })
+
+    # Finalize KPI Calculations
+    decision_success_rate = (
+        round((successful_decisions_count / evaluated_decisions_count * 100), 1)
+        if evaluated_decisions_count > 0
+        else 0.0
+    )
+
+    net_benefit = round(total_verified_savings - total_additional_costs, 2)
+    average_cost_difference = (
+        round(
+            sum(d["cost_difference"] for d in decisions_detail_list if d["has_outcome"])
+            / evaluated_decisions_count,
+            2
+        )
+        if evaluated_decisions_count > 0
+        else 0.0
+    )
+
+    average_delivery_difference = (
+        round(
+            total_delivery_diff_days / evaluated_decisions_count,
+            1
+        )
+        if evaluated_decisions_count > 0
+        else 0.0
+    )
+
+    # ROI Calculation:
+    # ROI (%) = (Verified Net Benefit / Investment Cost) * 100
+    # Investment cost represents the authorized mitigation expenditure across evaluated decisions
+    investment_cost = round(total_expected_cost_evaluated, 2)
+    if investment_cost > 0 and evaluated_decisions_count > 0:
+        roi_percentage = round((net_benefit / investment_cost) * 100, 2)
+        is_roi_calculable = True
+    else:
+        roi_percentage = None
+        is_roi_calculable = False
+
+    # Finalize action breakdowns
+    for stat in action_stats.values():
+        cnt = stat["evaluated_count"]
+        stat["success_rate"] = round((stat["successful_count"] / cnt * 100), 1) if cnt > 0 else 0.0
+        stat["total_expected_cost"] = round(stat["total_expected_cost"], 2)
+        stat["total_actual_cost"] = round(stat["total_actual_cost"], 2)
+        stat["cost_difference"] = round(stat["cost_difference"], 2)
+        stat["verified_savings"] = round(stat["verified_savings"], 2)
+        stat["net_benefit"] = round(stat["verified_savings"] - max(0.0, stat["total_actual_cost"] - stat["total_expected_cost"]), 2)
+
+    # Finalize shipping mode breakdowns
+    for stat in shipping_mode_stats.values():
+        cnt = stat["evaluated_count"]
+        stat["success_rate"] = round((stat["successful_count"] / cnt * 100), 1) if cnt > 0 else 0.0
+        stat["total_expected_cost"] = round(stat["total_expected_cost"], 2)
+        stat["total_actual_cost"] = round(stat["total_actual_cost"], 2)
+        stat["cost_difference"] = round(stat["cost_difference"], 2)
+        stat["verified_savings"] = round(stat["verified_savings"], 2)
+        stat["net_benefit"] = round(stat["verified_savings"] - max(0.0, stat["total_actual_cost"] - stat["total_expected_cost"]), 2)
+
+    # Format monthly trends list
+    monthly_trends = [
+        {
+            "month": m["month"],
+            "expected_cost": round(m["expected_cost"], 2),
+            "actual_cost": round(m["actual_cost"], 2),
+            "cost_difference": round(m["cost_difference"], 2),
+            "verified_savings": round(m["verified_savings"], 2),
+            "decisions_count": m["decisions_count"],
+            "evaluated_count": m["evaluated_count"]
+        }
+        for m in sorted(monthly_stats.values(), key=lambda x: x["month"])
+    ]
+
+    return {
+        "status": "success",
+        "kpis": {
+            "total_decisions": total_decisions,
+            "evaluated_decisions": evaluated_decisions_count,
+            "pending_evaluations": pending_evaluations_count,
+            "successful_decisions": successful_decisions_count,
+            "unsuccessful_decisions": unsuccessful_decisions_count,
+            "decision_success_rate": decision_success_rate,
+            "total_verified_savings": round(total_verified_savings, 2),
+            "total_additional_costs": round(total_additional_costs, 2),
+            "net_benefit": net_benefit,
+            "investment_cost": investment_cost,
+            "roi_percentage": roi_percentage,
+            "is_roi_calculable": is_roi_calculable,
+            "average_cost_difference": average_cost_difference,
+            "on_time_delivery_count": on_time_count,
+            "delayed_delivery_count": delayed_count,
+            "on_time_rate": round((on_time_count / evaluated_decisions_count * 100), 1) if evaluated_decisions_count > 0 else 0.0,
+            "average_delivery_difference": average_delivery_difference
+        },
+        "roi_methodology": {
+            "formula": "ROI (%) = (Verified Net Benefit / Investment Cost) * 100",
+            "net_benefit_formula": "Verified Net Benefit = Total Verified Cost Savings - Additional Overrun Costs",
+            "cost_difference_formula": "Cost Difference = Expected Shipping Cost - Actual Shipping Cost",
+            "explanation": "Investment Cost is the authorized expenditure for evaluated decisions. Verified Cost Savings are recognized when actual fulfillment cost is lower than expected. If investment cost is zero or unavailable, ROI is reported as Unavailable rather than fabricated.",
+            "success_criteria": "A decision is classified as Successful if on-time delivery was achieved (Actual Transit Days <= Scheduled Days) OR delivered within authorized budget (Actual Cost <= Expected Cost). Both delayed and over-budget decisions are classified as Unsuccessful. Pending decisions await post-delivery verification."
+        },
+        "monthly_cost_trends": monthly_trends,
+        "performance_by_action": list(action_stats.values()),
+        "performance_by_shipping_mode": list(shipping_mode_stats.values()),
+        "decisions": decisions_detail_list
+    }
+
+
+@app.get("/analytics/decision-roi")
+def get_decision_roi_analytics(db: Session = Depends(get_db)):
+    """Comprehensive Decision ROI Analytics Dashboard Endpoint."""
+    return compute_decision_roi_analytics(db)
+
+
+@app.get("/analytics/cost-comparison")
+def get_cost_comparison_analytics(db: Session = Depends(get_db)):
+    """Cost comparison analytics: expected vs actual costs, savings, and monthly trends."""
+    data = compute_decision_roi_analytics(db)
+    return {
+        "status": "success",
+        "total_expected_cost": data["kpis"]["investment_cost"],
+        "total_actual_cost": round(sum(d["actual_cost"] for d in data["decisions"] if d["has_outcome"]), 2),
+        "total_cost_difference": round(sum(d["cost_difference"] for d in data["decisions"] if d["has_outcome"]), 2),
+        "total_verified_savings": data["kpis"]["total_verified_savings"],
+        "average_cost_difference": data["kpis"]["average_cost_difference"],
+        "monthly_comparison": data["monthly_cost_trends"],
+        "action_cost_comparison": data["performance_by_action"],
+        "shipment_cost_comparison": [
+            {
+                "decision_id": d["decision_id"],
+                "shipment_id": d["shipment_id"],
+                "order_id": d["order_id"],
+                "product": d["product"],
+                "action": d["action_name"],
+                "expected_cost": d["expected_cost"],
+                "actual_cost": d["actual_cost"],
+                "cost_difference": d["cost_difference"],
+                "verified_savings": d["verified_savings"],
+                "status": d["evaluation_status"]
+            }
+            for d in data["decisions"]
+        ]
+    }
+
+
+@app.get("/analytics/delivery-performance")
+def get_delivery_performance_analytics(db: Session = Depends(get_db)):
+    """Delivery performance analytics: expected vs actual delivery times and schedule adherence."""
+    data = compute_decision_roi_analytics(db)
+    return {
+        "status": "success",
+        "total_evaluated": data["kpis"]["evaluated_decisions"],
+        "on_time_count": data["kpis"]["on_time_delivery_count"],
+        "delayed_count": data["kpis"]["delayed_delivery_count"],
+        "on_time_rate": data["kpis"]["on_time_rate"],
+        "average_delivery_difference": data["kpis"]["average_delivery_difference"],
+        "performance_by_action": data["performance_by_action"],
+        "performance_by_shipping_mode": data["performance_by_shipping_mode"],
+        "delivery_records": [
+            {
+                "decision_id": d["decision_id"],
+                "shipment_id": d["shipment_id"],
+                "order_id": d["order_id"],
+                "shipping_mode": d["shipping_mode"],
+                "expected_days": d["expected_delivery_days"],
+                "actual_days": d["actual_delivery_days"],
+                "delivery_difference": d["delivery_time_difference"],
+                "is_on_time": d["is_on_time"],
+                "status": d["evaluation_status"]
+            }
+            for d in data["decisions"]
+        ]
+    }
+
+
+@app.get("/analytics/decision-performance")
+def get_decision_performance_analytics(db: Session = Depends(get_db)):
+    """Decision success analysis: successful vs unsuccessful decisions and method breakdowns."""
+    data = compute_decision_roi_analytics(db)
+    return {
+        "status": "success",
+        "total_decisions": data["kpis"]["total_decisions"],
+        "evaluated_decisions": data["kpis"]["evaluated_decisions"],
+        "successful_decisions": data["kpis"]["successful_decisions"],
+        "unsuccessful_decisions": data["kpis"]["unsuccessful_decisions"],
+        "pending_evaluations": data["kpis"]["pending_evaluations"],
+        "decision_success_rate": data["kpis"]["decision_success_rate"],
+        "success_criteria": data["roi_methodology"]["success_criteria"],
+        "performance_by_action": data["performance_by_action"],
+        "performance_by_shipping_mode": data["performance_by_shipping_mode"]
+    }
+
 

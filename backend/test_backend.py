@@ -16,6 +16,10 @@ from main import (
     get_decisions,
     get_outcomes,
     get_outcome_evaluation,
+    get_decision_roi_analytics,
+    get_cost_comparison_analytics,
+    get_delivery_performance_analytics,
+    get_decision_performance_analytics,
     get_recommendations,
     get_shipments,
     health_check,
@@ -664,6 +668,106 @@ def test_get_outcome_evaluation_with_actual_backend_data(test_db):
     assert item_dec1["is_under_budget"] is True
     assert item_dec1["is_on_time"] is True
     assert item_dec1["evaluation_verdict"] == "Optimal - Under Budget & On Time"
+
+
+def test_decision_roi_analytics_empty_state(test_db):
+    res = get_decision_roi_analytics(db=test_db)
+    assert res["status"] == "success"
+    kpis = res["kpis"]
+    assert kpis["total_decisions"] == 0
+    assert kpis["evaluated_decisions"] == 0
+    assert kpis["pending_evaluations"] == 0
+    assert kpis["successful_decisions"] == 0
+    assert kpis["unsuccessful_decisions"] == 0
+    assert kpis["decision_success_rate"] == 0.0
+    assert kpis["total_verified_savings"] == 0.0
+    assert kpis["net_benefit"] == 0.0
+    assert kpis["is_roi_calculable"] is False
+    assert kpis["roi_percentage"] is None
+    assert kpis["average_cost_difference"] == 0.0
+    assert "formula" in res["roi_methodology"]
+
+
+def test_decision_roi_analytics_with_actual_data(test_db):
+    shipments = get_shipments(db=test_db)["shipments"]
+    s1 = shipments[0]
+    s2 = shipments[1]
+    s3 = shipments[2]
+
+    # Decision 1: Expected 2000, Actual 1800 (Verified savings = 200, on-time)
+    dec1 = save_decision(
+        DecisionRequest(shipment_id=s1["shipment_id"], selected_option="air_freight", estimated_cost=2000.0),
+        db=test_db
+    )["decision"]
+    record_outcome(
+        OutcomeRequest(decision_id=dec1["decision_id"], actual_cost=1800.0, actual_delivery_days=s1["expected_delivery_days"] - 1, notes="Early & under budget"),
+        db=test_db
+    )
+
+    # Decision 2: Expected 1500, Actual 1700 (Cost Overrun = 200, but on-time delivery -> Successful)
+    dec2 = save_decision(
+        DecisionRequest(shipment_id=s2["shipment_id"], selected_option="secondary_supplier", estimated_cost=1500.0),
+        db=test_db
+    )["decision"]
+    record_outcome(
+        OutcomeRequest(decision_id=dec2["decision_id"], actual_cost=1700.0, actual_delivery_days=s2["expected_delivery_days"], notes="On-time with surcharge"),
+        db=test_db
+    )
+
+    # Decision 3: Expected 500, Pending outcome
+    dec3 = save_decision(
+        DecisionRequest(shipment_id=s3["shipment_id"], selected_option="delay_launch", estimated_cost=500.0),
+        db=test_db
+    )["decision"]
+
+    res = get_decision_roi_analytics(db=test_db)
+    kpis = res["kpis"]
+
+    assert kpis["total_decisions"] == 3
+    assert kpis["evaluated_decisions"] == 2
+    assert kpis["pending_evaluations"] == 1
+
+    # Both dec1 and dec2 are Successful (dec1 under budget and early; dec2 on-time)
+    assert kpis["successful_decisions"] == 2
+    assert kpis["unsuccessful_decisions"] == 0
+    assert kpis["decision_success_rate"] == 100.0
+
+    # Cost Difference = Expected - Actual
+    # dec1: 2000 - 1800 = +200
+    # dec2: 1500 - 1700 = -200
+    # Average Cost Difference = (200 + (-200)) / 2 = 0.0
+    assert kpis["average_cost_difference"] == 0.0
+    assert kpis["total_verified_savings"] == 200.0
+    assert kpis["total_additional_costs"] == 200.0
+    assert kpis["net_benefit"] == 0.0
+
+    # Investment Cost = 2000 + 1500 = 3500
+    # ROI = (0 / 3500) * 100 = 0.0%
+    assert kpis["investment_cost"] == 3500.0
+    assert kpis["is_roi_calculable"] is True
+    assert kpis["roi_percentage"] == 0.0
+
+    # On-time delivery count
+    assert kpis["on_time_delivery_count"] == 2
+    assert kpis["delayed_delivery_count"] == 0
+
+    # Sub-analytics endpoints verification
+    cost_res = get_cost_comparison_analytics(db=test_db)
+    assert cost_res["status"] == "success"
+    assert cost_res["total_expected_cost"] == 3500.0
+    assert cost_res["total_actual_cost"] == 3500.0
+    assert len(cost_res["shipment_cost_comparison"]) == 3
+
+    deliv_res = get_delivery_performance_analytics(db=test_db)
+    assert deliv_res["status"] == "success"
+    assert deliv_res["total_evaluated"] == 2
+    assert deliv_res["on_time_count"] == 2
+
+    perf_res = get_decision_performance_analytics(db=test_db)
+    assert perf_res["status"] == "success"
+    assert perf_res["total_decisions"] == 3
+    assert perf_res["successful_decisions"] == 2
+
 
 
 

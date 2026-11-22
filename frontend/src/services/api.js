@@ -1082,5 +1082,102 @@ export const apiService = {
       data: null,
       error: 'Unexpected response from outcome evaluation API.'
     };
+  },
+
+  // Day 2: Get Decision ROI Analytics via GET /analytics/decision-roi
+  async getDecisionROIAnalytics() {
+    try {
+      const res = await apiFetch('/analytics/decision-roi', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        timeoutMs: 4500
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = await res.json();
+        return {
+          success: true,
+          source: 'backend',
+          data,
+          error: null
+        };
+      } else if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        return {
+          success: false,
+          source: 'backend_error',
+          data: null,
+          error: errJson.detail || `Failed to fetch Decision ROI analytics (${res.status})`
+        };
+      }
+    } catch (err) {
+      return {
+        success: false,
+        source: 'offline',
+        data: null,
+        error: err.message || 'Unable to reach the Decision ROI analytics API.'
+      };
+    }
+
+    return {
+      success: false,
+      source: 'unknown',
+      data: null,
+      error: 'Unexpected response from Decision ROI analytics API.'
+    };
+  },
+
+  // Day 2: Get Cost Comparison Analytics via GET /analytics/cost-comparison
+  async getCostComparisonAnalytics() {
+    try {
+      const res = await apiFetch('/analytics/cost-comparison', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        timeoutMs: 4000
+      });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = await res.json();
+        return { success: true, source: 'backend', data, error: null };
+      }
+    } catch (err) {
+      return { success: false, source: 'offline', data: null, error: err.message };
+    }
+    return { success: false, source: 'unknown', data: null, error: 'Failed to fetch cost comparison analytics.' };
+  },
+
+  // Day 2: Get Delivery Performance Analytics via GET /analytics/delivery-performance
+  async getDeliveryPerformanceAnalytics() {
+    try {
+      const res = await apiFetch('/analytics/delivery-performance', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        timeoutMs: 4000
+      });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = await res.json();
+        return { success: true, source: 'backend', data, error: null };
+      }
+    } catch (err) {
+      return { success: false, source: 'offline', data: null, error: err.message };
+    }
+    return { success: false, source: 'unknown', data: null, error: 'Failed to fetch delivery performance analytics.' };
+  },
+
+  // Day 2: Get Decision Performance Analytics via GET /analytics/decision-performance
+  async getDecisionPerformanceAnalytics() {
+    try {
+      const res = await apiFetch('/analytics/decision-performance', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        timeoutMs: 4000
+      });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = await res.json();
+        return { success: true, source: 'backend', data, error: null };
+      }
+    } catch (err) {
+      return { success: false, source: 'offline', data: null, error: err.message };
+    }
+    return { success: false, source: 'unknown', data: null, error: 'Failed to fetch decision performance analytics.' };
   }
 };

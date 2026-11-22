@@ -6,6 +6,7 @@ import RecommendationComparator from './components/RecommendationComparator';
 import DecisionModal from './components/DecisionModal';
 import DecisionHistory from './components/DecisionHistory';
 import OutcomeEvaluation from './components/OutcomeEvaluation';
+import DecisionROI from './components/DecisionROI';
 import DelayPredictorModal from './components/DelayPredictorModal';
 import ShipmentDetailsModal from './components/ShipmentDetailsModal';
 import { apiService } from './services/api';
@@ -344,6 +345,21 @@ export default function App() {
               dataSource={dataSource}
               onRefresh={handleReload}
               onOutcomeRecorded={handleOutcomeRecorded}
+              onNavigateToDashboard={() => setActiveTab('dashboard')}
+            />
+          </div>
+        )}
+
+        {activeTab === 'roi' && (
+          <div className="view-container">
+            <DecisionROI
+              decisions={decisions}
+              outcomes={outcomes}
+              shipments={shipments}
+              loading={loading}
+              error={error}
+              dataSource={dataSource}
+              onRefresh={handleReload}
               onNavigateToDashboard={() => setActiveTab('dashboard')}
             />
           </div>
