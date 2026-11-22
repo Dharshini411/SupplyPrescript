@@ -132,6 +132,17 @@ class TestSupplyPrescriptAPI(unittest.TestCase):
         response = client.post(
             "/recommendations",
             json={
+                "shipping_mode": "Second Class",
+                "market": "USCA",
+                "order_region": "West of USA",
+                "customer_segment": "Consumer",
+                "order_date": "2026-11-21",
+                "n_items": 2,
+                "total_quantity": 3,
+                "total_sales": 250,
+                "total_discount": 20,
+                "total_order_value": 230,
+                "total_profit": 40,
                 "expected_delivery_days": 14,
                 "days_in_transit": 11,
                 "normal_shipping_cost": 5000
@@ -147,11 +158,56 @@ class TestSupplyPrescriptAPI(unittest.TestCase):
             response.json()["optimization"]["total_recommendations"],
             2
         )
+    
+    
+    
+    def test_recommendations_low_risk(self):
+        response = client.post(
+            "/recommendations",
+            json={
+                "shipping_mode": "Standard Class",
+                "market": "USCA",
+                "order_region": "West of USA",
+                "customer_segment": "Consumer",
+                "order_date": "2026-11-21",
+                "n_items": 2,
+                "total_quantity": 3,
+                "total_sales": 250,
+                "total_discount": 20,
+                "total_order_value": 230,
+                "total_profit": 40,
+                "expected_delivery_days": 14,
+                "days_in_transit": 11,
+                "normal_shipping_cost": 5000
+            }
+        )
 
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["prediction"]["delay_risk"],
+            "Low"
+        )
+        self.assertEqual(
+            response.json()["optimization"]["total_recommendations"],
+            0
+        )
+
+    
     def test_recommendations_high_risk(self):
         response = client.post(
             "/recommendations",
             json={
+                "shipping_mode": "First Class",
+                "market": "USCA",
+                "order_region": "West of USA",
+                "customer_segment": "Consumer",
+                "order_date": "2026-11-21",
+                "n_items": 2,
+                "total_quantity": 3,
+                "total_sales": 250,
+                "total_discount": 20,
+                "total_order_value": 230,
+                "total_profit": 40,
                 "expected_delivery_days": 14,
                 "days_in_transit": 15,
                 "normal_shipping_cost": 5000
@@ -172,8 +228,8 @@ class TestSupplyPrescriptAPI(unittest.TestCase):
         response = client.post(
             "/recommendations",
             json={
-                "expected_delivery_days": 14,
-                "days_in_transit": 11
+                "shipping_mode": "Standard Class",
+                "market": "USCA"
             }
         )
 

@@ -5,7 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "data_engineering"))
 
 from predict import predict_order, InvalidInputError
-from services.prediction_service import predict_delay as get_delay_prediction
+
 from services.optimization_service import generate_recommendations
 
 from fastapi.middleware.cors import CORSMiddleware
@@ -84,6 +84,18 @@ def get_shipments():
 
 
 class RecommendationRequest(BaseModel):
+    shipping_mode: str
+    market: str
+    order_region: str
+    customer_segment: str
+    order_date: str
+    n_items: int
+    total_quantity: int
+    total_sales: float
+    total_discount: float
+    total_order_value: float
+    total_profit: float
+
     expected_delivery_days: int
     days_in_transit: int
     normal_shipping_cost: float
@@ -117,34 +129,69 @@ class DecisionRequest(BaseModel):
 
 # Existing recommendation endpoint.
 # It continues using the rule-based prediction service for now.
+
 @app.post("/recommendations")
 def get_recommendations(request: RecommendationRequest):
     try:
-        # Step 1: Predict shipment delay.
-        prediction = get_delay_prediction(
-            request.expected_delivery_days,
-            request.days_in_transit
-        )
+        # Step 1: Prepare the 11 ML input fields.
+        order = {
+            "shipping_mode": request.shipping_mode,
+            "market": request.market,
+            "order_region": request.order_region,
+            "customer_segment": request.customer_segment,
+            "order_date": request.order_date,
+            "n_items": request.n_items,
+            "total_quantity": request.total_quantity,
+            "total_sales": request.total_sales,
+            "total_discount": request.total_discount,
+            "total_order_value": request.total_order_value,
+            "total_profit": request.total_profit
+        }
 
-        # Step 2: Generate optimization recommendations.
+        # Step 2: Predict delay using the ML model.
+        prediction = predict_order(order)
+
+        # Step 3: Classify risk using the agreed thresholds.
+        probability = prediction["late_probability"]
+
+        if probability < 0.60:
+            delay_risk = "Low"
+        elif probability < 0.90:
+            delay_risk = "Medium"
+        else:
+            delay_risk = "High"
+
+        prediction["delay_risk"] = delay_risk
+
+        # Step 4: Generate optimization recommendations.
         optimization = generate_recommendations(
-            prediction["delay_risk"],
+            delay_risk,
             request.normal_shipping_cost,
             request.expected_delivery_days,
             request.days_in_transit
         )
 
-        # Step 3: Return combined results.
+        # Step 5: Return combined results.
         return {
             "prediction": prediction,
             "optimization": optimization
         }
+
+    except InvalidInputError as error:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "field": error.field,
+                "message": str(error)
+            }
+        )
 
     except ValueError as error:
         raise HTTPException(
             status_code=400,
             detail=str(error)
         )
+
 
 
 @app.post("/decisions")
