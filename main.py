@@ -6,8 +6,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "data_engineering"))
 
 from predict import predict_order, InvalidInputError
 
-from services.optimization_service import generate_recommendations
-
+from services.optimization_service import (
+    generate_recommendations,
+    LOW_MEDIUM,
+    MEDIUM_HIGH
+)
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime, timezone
 from typing import Literal
@@ -154,9 +157,9 @@ def get_recommendations(request: RecommendationRequest):
         # Step 3: Classify risk using the agreed thresholds.
         probability = prediction["late_probability"]
 
-        if probability < 0.60:
+        if probability < LOW_MEDIUM:
             delay_risk = "Low"
-        elif probability < 0.90:
+        elif probability < MEDIUM_HIGH:
             delay_risk = "Medium"
         else:
             delay_risk = "High"

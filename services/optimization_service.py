@@ -1,5 +1,9 @@
 import math
 
+# ML model risk probability thresholds
+LOW_MEDIUM = 0.60
+MEDIUM_HIGH = 0.90
+
 def generate_recommendations(
     delay_risk: str,
     normal_shipping_cost: float,
