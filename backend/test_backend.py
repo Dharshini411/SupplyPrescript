@@ -20,6 +20,11 @@ from main import (
     get_cost_comparison_analytics,
     get_delivery_performance_analytics,
     get_decision_performance_analytics,
+    get_shipment_performance_analytics,
+    get_supplier_performance_analytics,
+    get_shipping_cost_trends_analytics,
+    get_shipping_method_comparison_analytics,
+    get_advanced_dashboard_analytics,
     get_recommendations,
     get_shipments,
     health_check,
@@ -767,6 +772,59 @@ def test_decision_roi_analytics_with_actual_data(test_db):
     assert perf_res["status"] == "success"
     assert perf_res["total_decisions"] == 3
     assert perf_res["successful_decisions"] == 2
+
+
+def test_advanced_shipment_performance_analytics(test_db):
+    res = get_shipment_performance_analytics(db=test_db)
+    assert res["status"] == "success"
+    assert res["total_shipments"] == 25
+    # Non-cancelled completed shipments: 25 - 2 (cancelled) = 23
+    assert res["cancelled_shipments"] == 2
+    assert res["completed_shipments"] == 23
+    assert res["delivered_shipments"] == 17
+    assert res["delayed_shipments"] == 6
+    # On-time rate = 17 / 23 = 73.9%
+    assert res["on_time_delivery_rate"] == 73.9
+    assert res["average_delivery_time"] > 0
+    assert res["average_scheduled_days"] > 0
+    assert len(res["status_distribution"]) >= 3
+    assert len(res["delay_risk_distribution"]) == 3
+    assert len(res["shipments_ledger"]) == 25
+
+
+def test_supplier_performance_analytics(test_db):
+    res = get_supplier_performance_analytics(db=test_db)
+    assert res["status"] == "success"
+    assert res["total_suppliers"] > 0
+    assert len(res["suppliers"]) == res["total_suppliers"]
+    first_supp = res["suppliers"][0]
+    assert "supplier" in first_supp
+    assert "total_shipments" in first_supp
+    assert "on_time_rate" in first_supp
+    assert "reliability_rating" in first_supp
+    assert "is_low_sample_size" in first_supp
+    assert "accuracy_notice" in res
+
+
+def test_shipping_cost_and_methods_analytics(test_db):
+    cost_res = get_shipping_cost_trends_analytics(db=test_db)
+    assert cost_res["status"] == "success"
+    assert cost_res["total_logistics_value"] > 0
+    assert len(cost_res["cost_distribution"]) == 5
+
+    method_res = get_shipping_method_comparison_analytics(db=test_db)
+    assert method_res["status"] == "success"
+    assert len(method_res["shipping_methods"]) >= 2
+    for mode in method_res["shipping_methods"]:
+        assert mode["total_shipments"] > 0
+        assert mode["on_time_rate"] >= 0.0
+
+    master_res = get_advanced_dashboard_analytics(db=test_db)
+    assert master_res["status"] == "success"
+    assert "shipment_performance" in master_res
+    assert "supplier_performance" in master_res
+    assert "cost_and_logistics_analytics" in master_res
+
 
 
 

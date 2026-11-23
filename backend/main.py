@@ -1042,3 +1042,430 @@ def get_decision_performance_analytics(db: Session = Depends(get_db)):
     }
 
 
+def compute_advanced_shipment_analytics(db: Session) -> dict:
+    """
+    Day 3 Advanced Shipment & Supplier Analytics core engine.
+    Computes shipment status distributions, supplier performance metrics,
+    cost distribution trends, and shipping method comparisons from actual database records.
+    """
+    try:
+        shipments = db.query(Shipment).order_by(Shipment.shipment_id).all()
+        decisions = db.query(Decision).all()
+        outcomes = db.query(Outcome).all()
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to retrieve advanced shipment analytics data"
+        )
+
+    outcomes_by_decision = {o.decision_id: o for o in outcomes}
+    decisions_by_shipment = {d.shipment_id: d for d in decisions}
+
+    total_shipments = len(shipments)
+
+    # 1. Delivery Status Classifications
+    delivered_statuses = {"advance shipping", "shipping on time", "delivered"}
+    delivered_count = 0
+    delayed_count = 0
+    cancelled_count = 0
+    advance_count = 0
+    on_time_shipping_count = 0
+
+    status_counts = {}
+    risk_counts = {"Low": 0, "Medium": 0, "High": 0}
+
+    total_scheduled_days = 0
+    total_actual_days_completed = 0
+    completed_shipments_count = 0
+
+    cost_brackets = {
+        "< $50": {"bracket": "< $50", "count": 0, "total_value": 0.0},
+        "$50 - $100": {"bracket": "$50 - $100", "count": 0, "total_value": 0.0},
+        "$100 - $200": {"bracket": "$100 - $200", "count": 0, "total_value": 0.0},
+        "$200 - $300": {"bracket": "$200 - $300", "count": 0, "total_value": 0.0},
+        "$300+": {"bracket": "$300+", "count": 0, "total_value": 0.0}
+    }
+
+    suppliers_map = {}
+    shipping_modes_map = {}
+    origins_set = set()
+    destinations_set = set()
+
+    scheduled_vs_actual_list = []
+
+    for item in shipments:
+        stat_norm = (item.delivery_status or "Unknown").strip()
+        stat_lower = stat_norm.lower()
+
+        status_counts[stat_norm] = status_counts.get(stat_norm, 0) + 1
+
+        is_cancelled = "cancel" in stat_lower
+        is_delivered = stat_lower in delivered_statuses
+        is_delayed = ("late" in stat_lower) or (int(item.days_in_transit) > int(item.expected_delivery_days))
+
+        if is_cancelled:
+            cancelled_count += 1
+        else:
+            completed_shipments_count += 1
+            total_scheduled_days += int(item.expected_delivery_days)
+            total_actual_days_completed += int(item.days_in_transit)
+
+            if is_delivered:
+                delivered_count += 1
+                if "advance" in stat_lower:
+                    advance_count += 1
+                elif "on time" in stat_lower:
+                    on_time_shipping_count += 1
+            if is_delayed:
+                delayed_count += 1
+
+        # Delay risk tracking
+        risk = item.delay_risk or "Low"
+        if risk in risk_counts:
+            risk_counts[risk] += 1
+        else:
+            risk_counts["Low"] += 1
+
+        # Estimated shipping cost (15% of sales or minimum baseline $25)
+        item_sales = float(item.sales or 0.0)
+        item_shipping_cost = round(max(25.0, item_sales * 0.15), 2)
+
+        # Cost bracket categorization
+        if item_sales < 50:
+            b_key = "< $50"
+        elif item_sales < 100:
+            b_key = "$50 - $100"
+        elif item_sales < 200:
+            b_key = "$100 - $200"
+        elif item_sales < 300:
+            b_key = "$200 - $300"
+        else:
+            b_key = "$300+"
+
+        cost_brackets[b_key]["count"] += 1
+        cost_brackets[b_key]["total_value"] += item_sales
+
+        # Supplier tracking
+        supp_name = (item.supplier or "Standard Supplier").strip()
+        if supp_name not in suppliers_map:
+            suppliers_map[supp_name] = {
+                "supplier": supp_name,
+                "total_shipments": 0,
+                "delivered_shipments": 0,
+                "delayed_shipments": 0,
+                "cancelled_shipments": 0,
+                "completed_shipments": 0,
+                "total_shipping_cost": 0.0,
+                "total_sales": 0.0,
+                "total_transit_days": 0,
+                "total_scheduled_days": 0
+            }
+
+        s_entry = suppliers_map[supp_name]
+        s_entry["total_shipments"] += 1
+        s_entry["total_shipping_cost"] += item_shipping_cost
+        s_entry["total_sales"] += item_sales
+        s_entry["total_scheduled_days"] += int(item.expected_delivery_days)
+
+        if is_cancelled:
+            s_entry["cancelled_shipments"] += 1
+        else:
+            s_entry["completed_shipments"] += 1
+            s_entry["total_transit_days"] += int(item.days_in_transit)
+            if is_delivered:
+                s_entry["delivered_shipments"] += 1
+            if is_delayed:
+                s_entry["delayed_shipments"] += 1
+
+        # Shipping mode tracking
+        mode_name = (item.shipping_mode or "Standard Class").strip()
+        if mode_name not in shipping_modes_map:
+            shipping_modes_map[mode_name] = {
+                "shipping_mode": mode_name,
+                "total_shipments": 0,
+                "delivered_count": 0,
+                "delayed_count": 0,
+                "cancelled_count": 0,
+                "completed_count": 0,
+                "total_shipping_cost": 0.0,
+                "total_sales": 0.0,
+                "total_transit_days": 0,
+                "total_scheduled_days": 0
+            }
+
+        m_entry = shipping_modes_map[mode_name]
+        m_entry["total_shipments"] += 1
+        m_entry["total_shipping_cost"] += item_shipping_cost
+        m_entry["total_sales"] += item_sales
+        m_entry["total_scheduled_days"] += int(item.expected_delivery_days)
+
+        if is_cancelled:
+            m_entry["cancelled_count"] += 1
+        else:
+            m_entry["completed_count"] += 1
+            m_entry["total_transit_days"] += int(item.days_in_transit)
+            if is_delivered:
+                m_entry["delivered_count"] += 1
+            if is_delayed:
+                m_entry["delayed_count"] += 1
+
+        if item.origin:
+            origins_set.add(item.origin)
+        if item.destination:
+            destinations_set.add(item.destination)
+
+        # Scheduled vs actual record
+        matched_dec = decisions_by_shipment.get(item.shipment_id)
+        matched_out = outcomes_by_decision.get(matched_dec.decision_id) if matched_dec else None
+
+        scheduled_vs_actual_list.append({
+            "shipment_id": item.shipment_id,
+            "order_id": item.order_id,
+            "product": item.product,
+            "category": item.category,
+            "supplier": supp_name,
+            "shipping_mode": mode_name,
+            "delivery_status": item.delivery_status,
+            "delay_risk": item.delay_risk,
+            "scheduled_days": int(item.expected_delivery_days),
+            "actual_days": int(item.days_in_transit),
+            "days_difference": int(item.expected_delivery_days) - int(item.days_in_transit),
+            "sales": item_sales,
+            "estimated_shipping_cost": item_shipping_cost,
+            "has_mitigation_decision": matched_dec is not None,
+            "decision_id": matched_dec.decision_id if matched_dec else None,
+            "decision_action": matched_dec.selected_option if matched_dec else None,
+            "has_verified_outcome": matched_out is not None,
+            "outcome_cost": float(matched_out.actual_cost) if matched_out else None,
+            "outcome_days": int(matched_out.actual_delivery_days) if matched_out else None
+        })
+
+    # Rule 7: Clearly define on-time delivery rate denominator
+    # Completed shipments = delivered + delayed (excluding cancelled shipments)
+    on_time_rate = (
+        round((delivered_count / completed_shipments_count * 100), 1)
+        if completed_shipments_count > 0
+        else 0.0
+    )
+
+    average_delivery_time = (
+        round(total_actual_days_completed / completed_shipments_count, 1)
+        if completed_shipments_count > 0
+        else 0.0
+    )
+
+    average_scheduled_days = (
+        round(total_scheduled_days / completed_shipments_count, 1)
+        if completed_shipments_count > 0
+        else 0.0
+    )
+
+    # Status distribution list
+    status_distribution = [
+        {
+            "status": status,
+            "count": count,
+            "percentage": round((count / total_shipments * 100), 1) if total_shipments > 0 else 0.0
+        }
+        for status, count in status_counts.items()
+    ]
+
+    # Risk distribution list
+    risk_distribution = [
+        {
+            "risk": risk_label,
+            "count": risk_counts[risk_label],
+            "percentage": round((risk_counts[risk_label] / total_shipments * 100), 1) if total_shipments > 0 else 0.0
+        }
+        for risk_label in ["Low", "Medium", "High"]
+    ]
+
+    # Supplier performance analysis with Rule 7 accuracy protections
+    supplier_list = []
+    for s_name, s_data in suppliers_map.items():
+        comp = s_data["completed_shipments"]
+        tot = s_data["total_shipments"]
+        deliv = s_data["delivered_shipments"]
+        s_on_time = round((deliv / comp * 100), 1) if comp > 0 else 0.0
+        avg_cost = round(s_data["total_shipping_cost"] / tot, 2) if tot > 0 else 0.0
+        avg_duration = round(s_data["total_transit_days"] / comp, 1) if comp > 0 else 0.0
+        avg_sched = round(s_data["total_scheduled_days"] / tot, 1) if tot > 0 else 0.0
+        avg_sales = round(s_data["total_sales"] / tot, 2) if tot > 0 else 0.0
+
+        # Avoid misleading supplier rankings when sample size is small (< 3 shipments)
+        is_low_sample = tot < 3
+        if is_low_sample:
+            rating = "Low Sample Size"
+        elif s_on_time >= 80.0:
+            rating = "High Reliability"
+        elif s_on_time >= 60.0:
+            rating = "Moderate Reliability"
+        else:
+            rating = "Attention Required"
+
+        supplier_list.append({
+            "supplier": s_name,
+            "total_shipments": tot,
+            "delivered_shipments": deliv,
+            "delayed_shipments": s_data["delayed_shipments"],
+            "cancelled_shipments": s_data["cancelled_shipments"],
+            "completed_shipments": comp,
+            "on_time_rate": s_on_time,
+            "average_shipping_cost": avg_cost,
+            "average_delivery_duration": avg_duration,
+            "average_scheduled_days": avg_sched,
+            "average_order_value": avg_sales,
+            "total_sales": round(s_data["total_sales"], 2),
+            "is_low_sample_size": is_low_sample,
+            "reliability_rating": rating
+        })
+
+    # Sort suppliers: volume first, then on-time rate
+    supplier_list.sort(key=lambda x: (x["total_shipments"], x["on_time_rate"]), reverse=True)
+
+    # Shipping methods comparison list
+    shipping_methods_list = []
+    for m_name, m_data in shipping_modes_map.items():
+        comp = m_data["completed_count"]
+        tot = m_data["total_shipments"]
+        deliv = m_data["delivered_count"]
+        m_on_time = round((deliv / comp * 100), 1) if comp > 0 else 0.0
+        avg_cost = round(m_data["total_shipping_cost"] / tot, 2) if tot > 0 else 0.0
+        avg_transit = round(m_data["total_transit_days"] / comp, 1) if comp > 0 else 0.0
+        avg_sched = round(m_data["total_scheduled_days"] / tot, 1) if tot > 0 else 0.0
+
+        shipping_methods_list.append({
+            "shipping_mode": m_name,
+            "total_shipments": tot,
+            "delivered_count": deliv,
+            "delayed_count": m_data["delayed_count"],
+            "cancelled_count": m_data["cancelled_count"],
+            "on_time_rate": m_on_time,
+            "average_shipping_cost": avg_cost,
+            "average_transit_days": avg_transit,
+            "average_scheduled_days": avg_sched,
+            "total_sales": round(m_data["total_sales"], 2)
+        })
+
+    shipping_methods_list.sort(key=lambda x: x["total_shipments"], reverse=True)
+
+    # Cost distribution list
+    cost_distribution = [
+        {
+            "bracket": b["bracket"],
+            "count": b["count"],
+            "total_value": round(b["total_value"], 2),
+            "percentage": round((b["count"] / total_shipments * 100), 1) if total_shipments > 0 else 0.0
+        }
+        for b in cost_brackets.values()
+    ]
+
+    # Logistics Performance Summary
+    total_sales_value = round(sum(float(s.sales or 0.0) for s in shipments), 2)
+    total_estimated_freight = round(sum(max(25.0, float(s.sales or 0.0) * 0.15) for s in shipments), 2)
+    avg_cost_per_day = (
+        round(total_estimated_freight / total_actual_days_completed, 2)
+        if total_actual_days_completed > 0
+        else 0.0
+    )
+
+    # Monthly Trends (extracted safely from decisions recorded dates or verified timelines)
+    monthly_trends_map = {}
+    for d in decisions:
+        rec_m = d.recorded_at[:7] if d.recorded_at and len(d.recorded_at) >= 7 else None
+        if rec_m:
+            if rec_m not in monthly_trends_map:
+                monthly_trends_map[rec_m] = {"month": rec_m, "decisions_count": 0, "volume": 0}
+            monthly_trends_map[rec_m]["decisions_count"] += 1
+            monthly_trends_map[rec_m]["volume"] += 1
+
+    monthly_trends = sorted(monthly_trends_map.values(), key=lambda x: x["month"])
+
+    return {
+        "status": "success",
+        "shipment_performance": {
+            "total_shipments": total_shipments,
+            "delivered_shipments": delivered_count,
+            "delayed_shipments": delayed_count,
+            "cancelled_shipments": cancelled_count,
+            "completed_shipments": completed_shipments_count,
+            "on_time_delivery_rate": on_time_rate,
+            "average_delivery_time": average_delivery_time,
+            "average_scheduled_days": average_scheduled_days,
+            "scheduled_vs_actual_difference": round(average_scheduled_days - average_delivery_time, 1),
+            "status_distribution": status_distribution,
+            "delay_risk_distribution": risk_distribution,
+            "scheduled_vs_actual_samples": scheduled_vs_actual_list[:12],
+            "monthly_trends": monthly_trends
+        },
+        "supplier_performance": {
+            "total_suppliers": len(suppliers_map),
+            "suppliers": supplier_list,
+            "accuracy_notice": "Suppliers with fewer than 3 shipments are marked with a 'Low Sample Size' tag to avoid misleading performance rankings."
+        },
+        "cost_and_logistics_analytics": {
+            "total_logistics_value": total_sales_value,
+            "total_estimated_freight": total_estimated_freight,
+            "average_cost_per_transit_day": avg_cost_per_day,
+            "distinct_origins_count": len(origins_set),
+            "distinct_destinations_count": len(destinations_set),
+            "transit_efficiency_score": on_time_rate,
+            "shipping_methods": shipping_methods_list,
+            "cost_distribution": cost_distribution
+        },
+        "shipments_ledger": scheduled_vs_actual_list
+    }
+
+
+@app.get("/analytics/shipment-performance")
+def get_shipment_performance_analytics(db: Session = Depends(get_db)):
+    """Advanced shipment performance metrics: status distribution, on-time rates, and scheduled vs actual days."""
+    data = compute_advanced_shipment_analytics(db)
+    return {
+        "status": "success",
+        **data["shipment_performance"],
+        "shipments_ledger": data["shipments_ledger"]
+    }
+
+
+@app.get("/analytics/supplier-performance")
+def get_supplier_performance_analytics(db: Session = Depends(get_db)):
+    """Supplier performance analytics: on-time rates, average delivery durations, and reliability comparisons."""
+    data = compute_advanced_shipment_analytics(db)
+    return {
+        "status": "success",
+        **data["supplier_performance"]
+    }
+
+
+@app.get("/analytics/shipping-cost-trends")
+def get_shipping_cost_trends_analytics(db: Session = Depends(get_db)):
+    """Shipping cost trends, value bracket distributions, and logistics spend summaries."""
+    data = compute_advanced_shipment_analytics(db)
+    return {
+        "status": "success",
+        "total_logistics_value": data["cost_and_logistics_analytics"]["total_logistics_value"],
+        "total_estimated_freight": data["cost_and_logistics_analytics"]["total_estimated_freight"],
+        "cost_distribution": data["cost_and_logistics_analytics"]["cost_distribution"],
+        "average_cost_per_transit_day": data["cost_and_logistics_analytics"]["average_cost_per_transit_day"]
+    }
+
+
+@app.get("/analytics/shipping-method-comparison")
+def get_shipping_method_comparison_analytics(db: Session = Depends(get_db)):
+    """Comparative analysis across shipping methods: Standard Class vs Second Class vs First Class."""
+    data = compute_advanced_shipment_analytics(db)
+    return {
+        "status": "success",
+        "shipping_methods": data["cost_and_logistics_analytics"]["shipping_methods"],
+        "transit_efficiency_score": data["cost_and_logistics_analytics"]["transit_efficiency_score"]
+    }
+
+
+@app.get("/analytics/advanced-dashboard")
+def get_advanced_dashboard_analytics(db: Session = Depends(get_db)):
+    """Consolidated Day 3 Advanced Shipment & Supplier Analytics Dashboard Payload."""
+    return compute_advanced_shipment_analytics(db)
+
+
+

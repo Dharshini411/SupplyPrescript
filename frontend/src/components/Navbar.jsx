@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, ShieldCheck, Cpu, Sliders, History, Award, TrendingUp, Radio, RefreshCw } from 'lucide-react';
+import { Activity, ShieldCheck, Cpu, Sliders, History, Award, TrendingUp, PieChart, Radio, RefreshCw } from 'lucide-react';
 
 export default function Navbar({ activeTab, setActiveTab, backendStatus, onOpenSimulator }) {
   const isOnline = Boolean(backendStatus?.isOnline);
@@ -68,6 +68,15 @@ export default function Navbar({ activeTab, setActiveTab, backendStatus, onOpenS
           >
             <TrendingUp size={16} />
             <span>Decision ROI</span>
+          </button>
+
+          <button
+            id="nav-tab-advanced"
+            className={`nav-tab-btn ${activeTab === 'advanced' ? 'active' : ''}`}
+            onClick={() => setActiveTab('advanced')}
+          >
+            <PieChart size={16} />
+            <span>Advanced Analytics</span>
           </button>
         </nav>
 

@@ -7,6 +7,7 @@ import DecisionModal from './components/DecisionModal';
 import DecisionHistory from './components/DecisionHistory';
 import OutcomeEvaluation from './components/OutcomeEvaluation';
 import DecisionROI from './components/DecisionROI';
+import AdvancedAnalytics from './components/AdvancedAnalytics';
 import DelayPredictorModal from './components/DelayPredictorModal';
 import ShipmentDetailsModal from './components/ShipmentDetailsModal';
 import { apiService } from './services/api';
@@ -356,6 +357,21 @@ export default function App() {
               decisions={decisions}
               outcomes={outcomes}
               shipments={shipments}
+              loading={loading}
+              error={error}
+              dataSource={dataSource}
+              onRefresh={handleReload}
+              onNavigateToDashboard={() => setActiveTab('dashboard')}
+            />
+          </div>
+        )}
+
+        {activeTab === 'advanced' && (
+          <div className="view-container">
+            <AdvancedAnalytics
+              shipments={shipments}
+              decisions={decisions}
+              outcomes={outcomes}
               loading={loading}
               error={error}
               dataSource={dataSource}

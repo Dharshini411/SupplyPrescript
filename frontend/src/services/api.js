@@ -1179,5 +1179,95 @@ export const apiService = {
       return { success: false, source: 'offline', data: null, error: err.message };
     }
     return { success: false, source: 'unknown', data: null, error: 'Failed to fetch decision performance analytics.' };
+  },
+
+  // Day 3: Get Advanced Dashboard Analytics via GET /analytics/advanced-dashboard
+  async getAdvancedDashboardAnalytics() {
+    try {
+      const res = await apiFetch('/analytics/advanced-dashboard', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        timeoutMs: 4500
+      });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = await res.json();
+        return { success: true, source: 'backend', data, error: null };
+      }
+    } catch (err) {
+      return { success: false, source: 'offline', data: null, error: err.message };
+    }
+    return { success: false, source: 'unknown', data: null, error: 'Failed to fetch advanced dashboard analytics.' };
+  },
+
+  // Day 3: Get Shipment Performance Analytics via GET /analytics/shipment-performance
+  async getShipmentPerformanceAnalytics() {
+    try {
+      const res = await apiFetch('/analytics/shipment-performance', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        timeoutMs: 4000
+      });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = await res.json();
+        return { success: true, source: 'backend', data, error: null };
+      }
+    } catch (err) {
+      return { success: false, source: 'offline', data: null, error: err.message };
+    }
+    return { success: false, source: 'unknown', data: null, error: 'Failed to fetch shipment performance analytics.' };
+  },
+
+  // Day 3: Get Supplier Performance Analytics via GET /analytics/supplier-performance
+  async getSupplierPerformanceAnalytics() {
+    try {
+      const res = await apiFetch('/analytics/supplier-performance', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        timeoutMs: 4000
+      });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = await res.json();
+        return { success: true, source: 'backend', data, error: null };
+      }
+    } catch (err) {
+      return { success: false, source: 'offline', data: null, error: err.message };
+    }
+    return { success: false, source: 'unknown', data: null, error: 'Failed to fetch supplier performance analytics.' };
+  },
+
+  // Day 3: Get Shipping Cost Trends Analytics via GET /analytics/shipping-cost-trends
+  async getShippingCostTrendsAnalytics() {
+    try {
+      const res = await apiFetch('/analytics/shipping-cost-trends', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        timeoutMs: 4000
+      });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = await res.json();
+        return { success: true, source: 'backend', data, error: null };
+      }
+    } catch (err) {
+      return { success: false, source: 'offline', data: null, error: err.message };
+    }
+    return { success: false, source: 'unknown', data: null, error: 'Failed to fetch shipping cost trends.' };
+  },
+
+  // Day 3: Get Shipping Method Comparison Analytics via GET /analytics/shipping-method-comparison
+  async getShippingMethodComparisonAnalytics() {
+    try {
+      const res = await apiFetch('/analytics/shipping-method-comparison', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        timeoutMs: 4000
+      });
+      if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+        const data = await res.json();
+        return { success: true, source: 'backend', data, error: null };
+      }
+    } catch (err) {
+      return { success: false, source: 'offline', data: null, error: err.message };
+    }
+    return { success: false, source: 'unknown', data: null, error: 'Failed to fetch shipping method comparison.' };
   }
 };
