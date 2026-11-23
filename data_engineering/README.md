@@ -86,6 +86,8 @@ An invalid field raises `InvalidInputError` (answer HTTP 422). All fields and va
 
 Cut-offs for `late_probability`, checked on the test set with `risk_bands.py`:
 
+| `check_input_errors.py` | Checks that wrong inputs are rejected and names the bad field |
+
 | Level | late_probability | Test orders | Really late |
 |---|---|---|---|
 | Low | below 0.60 | 8,243 | 40.8% |
