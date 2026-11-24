@@ -50,7 +50,7 @@ export default function OutcomeEvaluation({
   const [searchQuery, setSearchQuery] = useState('');
 
   // Server-side evaluation summary (optional enhancement when backend is online)
-  const [, setServerSummary] = useState(null);
+  const [serverSummary, setServerSummary] = useState(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -393,7 +393,11 @@ export default function OutcomeEvaluation({
           {dataSource === 'backend' ? (
             <span
               className="source-indicator source-backend"
-              title="Connected to live FastAPI database endpoints (GET /outcomes/evaluation, /decisions, /outcomes)"
+              title={
+                serverSummary
+                  ? `Live database audit: ${serverSummary.total_evaluated_outcomes || 0} evaluated outcomes, $${Number(serverSummary.net_cost_savings || 0).toLocaleString()} net savings recorded.`
+                  : "Connected to live FastAPI database endpoints (GET /outcomes/evaluation, /decisions, /outcomes)"
+              }
             >
               <Radio size={11} className="pulse" />
               <span>FastAPI Live Backend</span>

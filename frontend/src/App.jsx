@@ -384,6 +384,7 @@ export default function App() {
 
       {/* Decision Authorization Modal */}
       <DecisionModal
+        key={isDecisionModalOpen ? `${decisionModalTarget.shipment?.shipment_id}_${decisionModalTarget.option?.id}` : 'closed'}
         isOpen={isDecisionModalOpen}
         onClose={() => setIsDecisionModalOpen(false)}
         shipment={decisionModalTarget.shipment}

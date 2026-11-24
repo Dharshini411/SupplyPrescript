@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { X, CheckCircle, AlertCircle, DollarSign, ShieldCheck, Loader2 } from 'lucide-react';
 import { apiService } from '../services/api';
 
@@ -15,22 +15,6 @@ export default function DecisionModal({
   const isSubmittingRef = useRef(false);
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
-
-  const [prevTargetKey, setPrevTargetKey] = useState(null);
-  const currentTargetKey = option ? `${shipment?.shipment_id}_${option?.id}` : null;
-
-  if (currentTargetKey && currentTargetKey !== prevTargetKey) {
-    setPrevTargetKey(currentTargetKey);
-    setCost(option?.estimated_cost || 0);
-    setNotes('');
-    setError(null);
-    setSuccessMessage(null);
-    setIsSubmitting(false);
-  }
-
-  useEffect(() => {
-    isSubmittingRef.current = false;
-  }, [currentTargetKey]);
 
   if (!isOpen || !shipment || !option) return null;
 
