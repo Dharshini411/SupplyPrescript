@@ -2,100 +2,116 @@
 
 ## 1. Overview
 
-This document records the manual API testing performed for the SupplyPrescript backend using FastAPI Swagger UI.
+This document summarizes the manual API testing and automated test coverage of the SupplyPrescript backend.
 
 **Testing environment:**
 - Framework: FastAPI
 - Server: Uvicorn
 - Database: SQLite
-- Testing interface: Swagger UI (`/docs`)
-- Test type: Manual API testing
+- ORM: SQLAlchemy
+- Testing interface: FastAPI Swagger UI (`/docs`)
+- Automated testing: Python unittest
 
-## 2. Test Results
+## 2. API Endpoint Testing
 
 | API Endpoint | Test Scenario | Result |
 |---|---|---|
-| GET `/health` | Check API and database connection | Passed |
-| POST `/recommendations` | Medium delay risk | Passed |
-| POST `/recommendations` | High delay risk | Passed |
-| POST `/decisions` | Save manager decision | Passed |
-| POST `/outcomes` | Record actual shipment outcome | Passed |
+| GET `/` | Check API welcome response | Passed |
+| GET `/health` | Check API health | Passed |
+| GET `/shipments` | Retrieve shipment records | Passed |
+| POST `/recommendations` | Generate shipment recovery recommendations | Passed |
+| POST `/decisions` | Save managerial decisions | Passed |
+| GET `/decisions` | Retrieve saved decisions | Passed |
+| POST `/outcomes` | Record actual shipment outcomes | Passed |
+| GET `/outcomes` | Retrieve recorded outcomes | Passed |
+| GET `/decisions/{decision_id}/evaluation` | Compare estimated and actual performance | Passed |
 
-## 3. Recommendation Testing
+## 3. Machine Learning Prediction
 
-### Medium-risk scenario
+The recommendations endpoint integrates the trained machine learning model to predict shipment delay probability.
 
-**Input:**
-- Expected delivery: 14 days
-- Days in transit: 11
-- Normal shipping cost: ₹5,000
+The model output is used to classify shipment risk:
 
-**Observed result:**
-- Delay risk: Medium
-- Recommendations generated: 2
-- Delay launch: ₹0
-- Secondary supplier: ₹7,500
+- Low risk: Probability below 0.60
+- Medium risk: Probability from 0.60 to below 0.90
+- High risk: Probability of 0.90 or above
 
-### High-risk scenario
+The resulting risk classification is passed to the rule-based recommendation engine.
 
-**Input:**
-- Expected delivery: 14 days
-- Days in transit: 15
-- Normal shipping cost: ₹5,000
+## 4. Recovery Recommendation Testing
 
-**Observed result:**
-- Delay risk: High
-- Recommendations generated: 3
-- Delay launch: ₹0
-- Secondary supplier: ₹7,500
-- Air freight: ₹12,500
+The recommendation engine generates recovery options based on the predicted risk.
 
-## 4. Decision Tracking
+| Risk Level | Recommendations |
+|---|---:|
+| Low | 0 |
+| Medium | 2 |
+| High | 3 |
 
-Successfully tested `POST /decisions`.
+Available recovery options include:
+- Delay launch
+- Secondary supplier
+- Air freight
 
-- Decision ID: 4
-- Shipment ID: 101
-- Selected option: Air freight
-- Estimated cost: ₹12,500
+**Note:** Recommendation costs and delivery-time reductions are illustrative assumptions and require business validation.
 
-## 5. Outcome Tracking
+## 5. Decision and Outcome Tracking
 
-Successfully tested `POST /outcomes`.
+The following workflows were tested successfully:
 
-- Outcome ID: 3
-- Decision ID: 4
-- Actual cost: ₹13,000
-- Actual delivery time: 10 days
-- Notes: Shipment delivered using air freight
+- Saving a selected recovery option.
+- Recording estimated cost and delivery duration.
+- Recording actual shipment cost and delivery duration.
+- Retrieving stored decisions and outcomes.
 
-## 6. Important Notes
+## 6. Decision Evaluation
 
-- Prediction currently uses temporary rule-based logic.
-- Recommendation costs and delivery-time reductions are illustrative assumptions.
-- These assumptions require business validation.
-- The tests documented above were performed manually through Swagger UI.
-- The decision evaluation endpoint still requires a separate verification.
+The endpoint `GET /decisions/{decision_id}/evaluation` compares estimated decision performance with actual shipment results.
 
-## 7. Conclusion
+Evaluation includes:
 
-The tested backend endpoints successfully handled health checks, delay-risk prediction, recommendation generation, manager decision recording, and shipment outcome recording.
+- Estimated and actual costs.
+- Cost difference and percentage difference.
+- Cost status.
+- Estimated and actual delivery duration.
+- Delivery difference in days.
+- Delivery performance status.
 
-## 6. Decision Evaluation Testing
+Tested delivery statuses include:
+- Faster than estimated
+- On time
+- Slower than estimated
 
-Successfully tested `GET /decisions/{decision_id}/evaluation`.
+## 7. Input Validation and Error Handling
 
-**Test input:**
-- Decision ID: 4
+Validation tests cover:
 
-**Observed result:**
-- Selected option: Air freight
-- Estimated cost: ₹12,500
-- Actual cost: ₹13,000
-- Cost difference: ₹500
-- Percentage difference: 4%
-- Cost status: Over budget
-- Actual delivery time: 10 days
+- Invalid shipment and decision IDs.
+- Negative or invalid cost values.
+- Invalid delivery durations.
+- Invalid risk levels.
+- Missing decision or outcome records.
+- Invalid API request data.
 
-**Result:** Passed. The API successfully compared the estimated decision cost with the recorded actual outcome.
+Expected HTTP error responses, including 404 and 422, were tested.
 
+## 8. Automated Testing Results
+
+The automated test suite covers API endpoints, recommendation logic, and prediction services.
+
+**Latest recorded test result:**
+- Total tests: 34
+- Passed: 34
+- Failed: 0
+
+Command used:
+
+`python -m unittest discover -s tests -v`
+
+## 9. Conclusion
+
+The SupplyPrescript backend supports machine learning-based shipment delay prediction, rule-based recovery recommendations, managerial decision tracking, shipment outcome recording, and performance evaluation.
+
+Manual API testing and automated tests demonstrate the implemented functionality and its validation behavior.
+
+**Future improvements:** Model performance optimization, frontend integration, authentication, production deployment, and automated model retraining.
