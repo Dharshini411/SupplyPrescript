@@ -1,7 +1,17 @@
 
 def predict_delay(expected_days: int, elapsed_days: int):
     """
-    Temporary rule-based delay prediction service.
+    Estimate shipment delay risk using expected and elapsed delivery days.
+
+    Args:
+        expected_days (int): Expected delivery duration. Must be greater than zero.
+        elapsed_days (int): Number of days elapsed in transit. Must be non-negative.
+
+    Returns:
+        dict: Contains delivery duration, delay risk, and a status message.
+
+    Raises:
+        ValueError: If either input is not a valid whole number.
     """
 
     if (
