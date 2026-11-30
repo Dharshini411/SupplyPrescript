@@ -46,6 +46,26 @@ class TestOptimizationService(unittest.TestCase):
     def test_infinite_shipping_cost_raises_error(self):
         with self.assertRaises(ValueError):
             generate_recommendations("Medium", float("inf"), 14, 11)
-            
+
+    def test_boolean_shipping_cost_raises_error(self):
+        with self.assertRaises(ValueError):
+            generate_recommendations("Medium", True, 14, 11)
+
+    def test_string_shipping_cost_raises_error(self):
+        with self.assertRaises(ValueError):
+            generate_recommendations("Medium", "5000", 14, 11)
+
+    def test_boolean_expected_delivery_days_raises_error(self):
+        with self.assertRaises(ValueError):
+            generate_recommendations("Medium", 5000, True, 5)
+
+    def test_decimal_expected_delivery_days_raises_error(self):
+        with self.assertRaises(ValueError):
+            generate_recommendations("Medium", 5000, 14.5, 5)
+
+    def test_invalid_risk_type_raises_error(self):
+        with self.assertRaises(ValueError):
+            generate_recommendations(None, 5000, 14, 11)
+
 if __name__ == "__main__":
     unittest.main()
