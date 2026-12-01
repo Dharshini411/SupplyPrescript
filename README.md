@@ -1,4 +1,4 @@
-﻿# SupplyPrescript
+# SupplyPrescript
 
 ### AI-Based Shipment Delay Prediction and Prescriptive Analytics
 
@@ -146,6 +146,8 @@ Risk classification:
 
 
 
+The model uses a probability threshold of 0.5 to determine the `predicted_late` boolean. The backend separately classifies risk as Low, Medium, or High using the thresholds above.
+
 The model provides a risk estimate, not a guarantee that a shipment will be delayed.
 
 
@@ -188,6 +190,7 @@ The service also validates shipment inputs, including shipping costs and deliver
 
 | GET | `/shipments` | Retrieve shipment information |
 
+| POST | `/predict-delay` | Predict shipment delay using the trained ML model |
 | POST | `/recommendations` | Predict delay risk and generate recommendations |
 
 | POST | `/decisions` | Record a managerial decision |
@@ -322,7 +325,7 @@ Activate on Windows:
 
 ```powershell
 
-.venvScriptsActivate.ps1
+.\.venv\Scripts\Activate.ps1
 
 ```
 

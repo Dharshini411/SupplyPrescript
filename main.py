@@ -130,8 +130,7 @@ class DecisionRequest(BaseModel):
     estimated_delivery_days: int
 
 
-# Existing recommendation endpoint.
-# It continues using the rule-based prediction service for now.
+# ML-based prediction followed by rule-based recovery recommendations.
 
 @app.post("/recommendations")
 def get_recommendations(request: RecommendationRequest):
