@@ -1,89 +1,74 @@
-SupplyPrescript
+# SupplyPrescript: Closed-Loop Prescriptive Analytics
 
-Supply Chain Delay Prediction and Closed-Loop Prescriptive Analytics
+  Moving beyond passive delay predictions to mathematically optimized actions and continuous outcome learning
+## OVERVIEW 
 
-1. Project Overview
+   Standard supply-chain dashboards tell operators what might go wrong (e.g., predicting a shipment delay), leaving managers to manually figure out the best response—and rarely recording whether their chosen action actually worked.
+   
+SupplyPrescript is a closed-loop prescriptive analytics application that predicts shipment disruptions, runs linear optimization to recommend the top three cost-vs-speed recovery options, writes user decisions back to the operational database, and evaluates actual outcomes to continuously recalibrate future recommendations.
 
-SupplyPrescript is a supply chain analytics project designed to predict potential shipment delays and help decision-makers evaluate alternative shipment actions. The project aims to connect predictive analytics with optimization and feedback tracking.
+## BUSINESS PROBLEM & SOLUTION
 
-2. Project Objectives
+- The Problem : Predictive models alone create alert fatigue without actionable guidance, and read-only BI dashboards fail to capture real-world decision outcomes.
+- The Solution : When a potential delay (e.g., a 14-day semiconductor shipment delay) is predicted, SupplyPrescript automatically solves a constrained optimization problem to present three ranked alternatives:
+  - Option A : Expedite via Air Freight (fastest recovery, higher freight cost)
+  - Option B : Source from a secondary supplier (moderate cost premium, balanced lead time)
+  - Option C : Adjust downstream production schedule (zero extra freight cost, controlled delivery shift)
+  
+- When the manager clicks Execute Decision, the system writes the choice back to the database, tracks actual vs. predicted costs over time, and feeds discrepancies back into model retraining.
 
-- Analyze supply chain shipment data.
-- Identify factors associated with shipment delays.
-- Develop a machine learning model to predict shipment delay risk.
-- Explore alternative shipment actions based on business constraints.
-- Record selected decisions and evaluate actual outcomes to support continuous improvement.
+## SYSTEM ARCHITECTURE 
 
-3. Key Features (Planned)
+[ Historical & Live Supply Chain Data (SQL / Warehouse) ]
+         │
+         ▼
+[ Predictive Engine (XGBoost / LightGBM) ] ──► Predicts delay probability & duration
+         │
+         ▼
+[ Prescriptive Solver (SciPy / PuLP) ] ───────► Generates 3 constraint-checked options
+         │
+         ▼
+[ Operational Decision UI (React / Retool) ] ──► Manager reviews trade-offs & executes
+         │
+         ▼  (Write-Back via FastAPI)
+[ Operational Database & Feedback Loop ] ─────► Compares Predicted vs. Actual ROI & retrains
 
-- Data Analysis: Inspect, clean, and prepare shipment data.
-- Delay Prediction: Estimate shipment delay risk using machine learning.
-- Prescriptive Analytics: Explore alternative actions considering cost, time, and operational constraints.
-- Decision Tracking: Record selected actions and their outcomes.
-- Performance Evaluation: Compare predicted risks with actual results.
+## KEY FEATURES 
 
-4. Dataset
+- Delay Risk & Duration Forecasting : Uses gradient-boosted trees (XGBoost / LightGBM) trained on historical lead times to flag disruptions early.
+- Constraint-Checked Linear Optimization : Uses SciPy / PuLP to compute mathematically optimal mitigation plans that never violate hard budget, inventory, or capacity constraints.
+- Bidirectional Write-Back Architecture : FastAPI transactional endpoints record user decisions directly from the UI into the operational database.
+- Closed-Loop Decision ROI Tracking : Evaluates predicted costs against actual realized costs (e.g., flagging if expedited freight exceeded estimates) and updates optimization weights and model training pipelines.
 
-The project uses the DataCo Smart Supply Chain for Big Data Analysis dataset from Kaggle.
+## TECH STACK 
 
-Dataset source: https://www.kaggle.com/datasets/shashwatwork/dataco-smart-supply-chain-for-big-data-analysis
+- Machine Learning & Optimization : Python, XGBoost, LightGBM, SciPy, PuLP, Pandas, NumPy
+- Backend & Write-Back API : FastAPI, SQL
+- Operational Dashboard : React / Retool
+- Collaboration & DevOps : Git, GitHub (Project Planning, Integration, Testing)
 
-Main file: "DataCoSupplyChainDataset.csv"
+## MY ROLE & CONTRIBUTIONS(Team Lead)
 
-The dataset will be inspected for missing values, duplicate records, data types, and suitable modeling features. Information that would only be available after shipment delivery will be excluded from prediction inputs to reduce data leakage.
+Led a six-member team across data engineering, machine learning, optimization, backend, and frontend workstreams:
 
-5. Planned Technology Stack
+- Translated business requirements into a structured execution plan and led sprint coordination across all workstreams.
+- Managed GitHub collaboration, pull request reviews, and cross-module code integration.
+- Coordinated end-to-end validation testing—verifying constraint compliance in the optimization solver and database write-back integrity.
 
-- Programming: Python
-- Data Analysis: Pandas, NumPy
-- Machine Learning: Scikit-learn and suitable classification algorithms
-- Optimization: SciPy or PuLP
-- Backend: FastAPI
-- Database: PostgreSQL or another suitable database
-- Version Control: Git and GitHub
+## HOW TO RUN LOCALLY 
 
-The final technology choices may be refined during development.
+1. Clone the repository:
 
-6. Project Workflow
+      git clone https://github.com/Dharshini411/supplyprescript.git
+      cd supplyprescript
+3. Install Python dependencies:
+   
+      pip install -r requirements.txt
 
-1. Dataset inspection and data cleaning.
-2. Exploratory data analysis and feature selection.
-3. Shipment delay prediction model development.
-4. Optimization of alternative shipment actions.
-5. Backend and user interface integration.
-6. Decision and outcome tracking.
-7. Testing, evaluation, and documentation.
+4. Run the FastAPI backend & optimization service:
+ 
+      uvicorn backend.main:app --reload
+5. Start the operational UI:
 
-7. Team Responsibilities
-
-- Dharshini Gandhamaneni: Team Lead, GitHub coordination, integration, testing coordination, and documentation.
-- Ansh Verma: Data engineering and data preparation.
-- Adhyayan Pandey: Machine learning and delay prediction.
-- Animesh Singh: Optimization and alternative shipment actions.
-- Om Umesh Chhabile: Backend development and API integration.
-- Shaik Naseema: Frontend development and dashboard.
-
-8. Repository Structure
-
-SupplyPrescript/
-├── data/
-├── docs/
-│   ├── project_plan.md
-│   ├── dataset_inspection.md
-│   ├── data_dictionary.md
-│   └── data_quality_report.md
-└── README.md
-
-Additional source-code and testing folders will be added as development progresses.
-
-9. Current Status
-
-The project is in its initial planning and dataset inspection phase. Documentation and data preparation are being organized before model development and system integration.
-
-10. Collaboration
-
-Team members will work on separate branches, make meaningful commits, and submit pull requests for review before merging changes into the "main" branch.
-
----
-
-SupplyPrescript — Turning shipment predictions into actionable supply chain decisions.
+      Follow the frontend configuration instructions in /frontend (or connect your Retool workspace to the FastAPI endpoints).
+   
